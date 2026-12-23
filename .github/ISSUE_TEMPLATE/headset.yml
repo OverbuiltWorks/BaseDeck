@@ -1,0 +1,44 @@
+name: I own a headset and tested it
+description: Tell others whether BaseDeck works with your headset and firmware
+labels: [headset]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. BaseDeck checks the base station's answers and changes nothing if they look unfamiliar, so trying it is safe.
+  - type: input
+    id: headset
+    attributes:
+      label: Headset
+      placeholder: Arctis Nova Pro Wireless, Xbox version
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware of the base station
+      description: On the base station's display, or in SteelSeries GG.
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What did you try, and did it work?
+      options:
+        - label: BaseDeck finds the headset
+        - label: The equalizer changes the sound
+        - label: The volume keys change the headset's volume
+        - label: Noise cancelling and transparency
+        - label: Sidetone and microphone volume
+        - label: The battery is shown correctly
+        - label: Putting the headset's old settings back
+  - type: textarea
+    id: not
+    attributes:
+      label: What did not work?
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: |
+        Optional, and the most useful part if something didn't work. If BaseDeck is installed, press Windows+R and enter: cmd /c cd /d "%LOCALAPPDATA%\Programs\BaseDeck" && BaseDeck.exe --probe "%TEMP%\report.txt" && notepad "%TEMP%\report.txt"
+        It only asks the base station questions and changes nothing. Look through it before you paste it.
+      render: text

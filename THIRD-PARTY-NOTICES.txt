@@ -1,0 +1,31 @@
+BaseDeck uses or builds on the work below. Thank you.
+
+
+.NET, WPF and Windows Forms
+
+The downloads include the .NET 10 Desktop Runtime. Copyright (c) .NET
+Foundation and Contributors, MIT licence. Its licence and its own list of
+notices are in the "licenses" folder of the program.
+
+
+AutoEq, https://github.com/jaakkopasanen/AutoEq
+
+The presets that come with BaseDeck were calculated from headphone
+measurements by oratory1990 and the Harman 2018 target, both as collected by
+AutoEq (MIT licence, Copyright (c) 2018-2022 Jaakko Pasanen). The files
+themselves are not included.
+
+
+Facts, not code
+
+How the base station is controlled was worked out by HeadsetControl,
+Linux-Arctis-Manager, nova-chatmix-linux and Arctis Sound Manager. BaseDeck
+contains none of their code.
+
+
+Trademarks
+
+SteelSeries, Arctis and Sonar are trademarks of their respective owners. They
+are used only to say which devices and files this app works with. BaseDeck is
+an independent project: not affiliated with, endorsed by or supported by
+SteelSeries.

@@ -1,0 +1,135 @@
+# A tag such as v1.1.0 builds the downloads and puts them into a DRAFT release. Nothing is public until a person publishes it.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-2025
+    timeout-minutes: 180 # signing waits for a person's approval, twice
+    permissions:
+      contents: write # the draft release
+      id-token: write # the attestation: proof that this workflow built these files
+      attestations: write
+      actions: read # lets SignPath check where the files come from
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      TAG: ${{ github.ref_name }}
+      SIGN: ${{ vars.SIGNPATH_ENABLED == 'true' }}
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Compare the tag with the version
+        run: |
+          $version = "$(dotnet msbuild src/BaseDeck/BaseDeck.csproj -getProperty:Version -nologo)".Trim()
+          if ($env:TAG -ne "v$version") { throw "The tag is $env:TAG, but src/Directory.Build.props says $version." }
+          # Only the public copy has its own address here. And the web page's button must lead to this version.
+          $repository = "$(dotnet msbuild src/BaseDeck/BaseDeck.csproj -getProperty:RepositoryUrl -nologo)".Trim()
+          if ($repository -cmatch 'OWNER') { throw "src/Directory.Build.props still says $repository. Releases are made from the public copy only." }
+          $page = [IO.File]::ReadAllText("$pwd\site\index.html")
+          if (-not $page.Contains("/releases/download/v$version/BaseDeck-$version-setup.exe")) { throw "site/index.html doesn't offer version $version yet: change its download link and the version under it." }
+          "VERSION=$version" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Test
+        shell: bash
+        run: |
+          dotnet build tests/BaseDeck.Tests -c Release -warnaserror
+          sh tests/run.sh
+
+      - name: Build the program
+        run: .\tools\Make-Release.ps1 -Output out -Stage Program
+
+      # Signing, first the program and then the setup files around it. Off until the repository variable SIGNPATH_ENABLED is "true".
+      - name: Hand over the program
+        id: program
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-program
+          path: out/unsigned/program
+          if-no-files-found: error
+      - name: Sign the program
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT }}
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: program
+          github-artifact-id: ${{ steps.program.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: out/signed/program
+          parameters: |
+            version: "${{ env.VERSION }}"
+
+      - name: Pack
+        run: |
+          $signed = @{}
+          if ($env:SIGN -eq 'true') { $signed.Signed = 'out\signed\program' }
+          .\tools\Make-Release.ps1 -Output out -Stage Setup @signed
+
+      - name: Hand over the setup files
+        id: setup
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-setup
+          path: out/unsigned/setup
+          if-no-files-found: error
+      - name: Sign the setup files
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT }}
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: setup
+          github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: out/signed/setup
+          parameters: |
+            version: "${{ env.VERSION }}"
+
+      - name: Checksums
+        run: |
+          $signed = @{}
+          if ($env:SIGN -eq 'true') { $signed.Signed = 'out\signed\setup' }
+          .\tools\Make-Release.ps1 -Output out -Stage Finish @signed
+
+      - name: Try the setup file
+        run: .\tools\Test-Release.ps1 -Setup "out\files\BaseDeck-$env:VERSION-setup.exe"
+
+      - name: Attest where the files were built
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/files/*
+
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The part of the changelog about this version.
+          $text = [IO.File]::ReadAllText("$pwd\CHANGELOG.md")
+          $part = [regex]::Match($text, "(?ms)^## $([regex]::Escape($env:VERSION))\b[^\n]*\n(.*?)(?=^## |\z)")
+          if (-not $part.Success) { throw "CHANGELOG.md says nothing about $env:VERSION." }
+          $which = "Download BaseDeck-$env:VERSION-setup.exe and open it. The portable zip is the same program without an installer."
+          [IO.File]::WriteAllText("$pwd\out\notes.md", "$which`n`n$($part.Groups[1].Value.Trim())")
+          $files = (Get-ChildItem out\files -File).FullName
+          gh release create $env:TAG --draft --verify-tag --title "BaseDeck $env:VERSION" --notes-file out\notes.md $files
+          if ($LASTEXITCODE -ne 0) { throw 'The draft release could not be made.' }

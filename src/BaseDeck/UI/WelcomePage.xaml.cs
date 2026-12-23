@@ -1,0 +1,66 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+
+namespace BaseDeck.UI;
+
+/// <summary>The first launch: is the headset there, how should it sound, and the two choices that matter every day.</summary>
+public partial class WelcomePage : UserControl
+{
+    public const string AsItIs = "As it is now";
+
+    /// <summary>The presets most people look for, in plain words.</summary>
+    internal static readonly (string? Preset, string Label, string Text)[] Choices =
+    [
+        (null, AsItIs, "Changes nothing"),
+        ("Balanced", "Balanced", "Evens out this headset"),
+        ("Deep bass", "Deep bass", "Rumble without the boom"),
+        ("Footsteps", "Footsteps", "Detail for games"),
+        ("Clear voices", "Clear voices", "Calls and podcasts"),
+        ("Film", "Film", "Effects and dialogue"),
+    ];
+
+    public WelcomePage()
+    {
+        InitializeComponent();
+        ShowOutput(null);
+        foreach (var (preset, label, text) in Choices)
+        {
+            var words = new StackPanel { Margin = new Thickness(0, 4, 0, 4) };
+            words.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
+            words.Children.Add(new TextBlock { Text = text, FontSize = 11, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center });
+            var b = new RadioButton { Style = (Style)FindResource("Seg"), GroupName = "welcome", Content = words, Tag = preset, Margin = new Thickness(3), IsChecked = preset == null };
+            AutomationProperties.SetName(b, label);
+            AutomationProperties.SetHelpText(b, text);
+            b.Click += (_, _) => Chosen?.Invoke(preset);
+            Sounds.Children.Add(b);
+        }
+    }
+
+    /// <summary>A sound was chosen: the preset's name, or null for the sound the headset came with.</summary>
+    internal event Action<string?>? Chosen;
+
+    internal void Show(string glyph, string brush, string title, string text, bool canPlay)
+    {
+        StateIcon.Text = glyph;
+        StateIcon.Use(TextBlock.ForegroundProperty, brush);
+        StateTitle.Say(title);
+        StateText.Text = text;
+        Sounds.IsEnabled = canPlay;
+        Sounds.Opacity = canPlay ? 1 : 0.5;
+    }
+
+    /// <param name="advice">What to do when Windows plays through another device: then none of the sounds can be heard.</param>
+    internal void ShowOutput(string? advice)
+    {
+        SoundHint.Text = advice ?? "Play some music and try them: you hear each one at once.";
+        OutputBtn.Visibility = advice != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>With a headset that is only shown there is no sound to choose and no volume to take over.</summary>
+    internal void OnlyShown(bool only)
+    {
+        SoundCard.Visibility = KeysPart.Visibility = only ? Visibility.Collapsed : Visibility.Visible;
+        StartHint.Text = only ? "The battery beside the clock needs BaseDeck running." : "The volume keys and the low-battery message need BaseDeck running.";
+    }
+}

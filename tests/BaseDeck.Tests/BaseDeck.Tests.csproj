@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Plain console runner: no test packages to download. Everything runs against the simulated headset. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\BaseDeck\BaseDeck.csproj" />
+    <!-- The parts of the setup file that can be tested without starting it. -->
+    <Compile Include="..\..\src\Setup\Payload.cs;..\..\src\Setup\Rules.cs" LinkBase="Setup" />
+    <EmbeddedResource Include="noise-reference.bin" LogicalName="noise-reference.bin" />
+  </ItemGroup>
+
+</Project>

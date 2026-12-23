@@ -1,0 +1,21 @@
+<Project>
+  <!-- What the program and its setup file have in common. The code signing service checks that they agree. -->
+  <PropertyGroup>
+    <Version>1.1.0</Version>
+    <Product>BaseDeck</Product>
+    <!-- The name in Task Manager and in Windows' lists. -->
+    <AssemblyTitle>BaseDeck</AssemblyTitle>
+    <Company>Overbuilt Works</Company>
+    <Authors>Overbuilt Works</Authors>
+    <Copyright>Copyright (c) 2026 Overbuilt Works</Copyright>
+    <!-- The project page. The app shows a link to it once the placeholders are filled in. -->
+    <RepositoryUrl>https://github.com/OverbuiltWorks/BaseDeck</RepositoryUrl>
+    <Deterministic>true</Deterministic>
+    <!-- The product version is exactly the version, without the commit. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- Error reports show file names, not the folders of the PC it was built on. -->
+    <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
+    <!-- Would put the full folder on that PC, and so its user's name, into the program after all. -->
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+</Project>

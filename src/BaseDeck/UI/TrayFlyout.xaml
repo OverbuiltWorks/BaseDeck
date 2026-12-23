@@ -1,0 +1,274 @@
+<Window x:Class="BaseDeck.UI.TrayFlyout"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="BaseDeck" Width="368" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize"
+        ShowInTaskbar="False" Topmost="True" Background="Transparent"
+        FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="{DynamicResource Fg}">
+  <Window.Resources>
+    <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+    <Style x:Key="FlyThumb" TargetType="Thumb">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Thumb">
+            <Grid Width="20" Height="20">
+              <Ellipse Fill="{DynamicResource FlyKnob}" Stroke="{DynamicResource FlyKnobEdge}" StrokeThickness="1"/>
+              <Ellipse x:Name="dot" Width="10" Height="10" Fill="{DynamicResource Accent}"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="dot" Property="Width" Value="13"/><Setter TargetName="dot" Property="Height" Value="13"/>
+              </Trigger>
+              <Trigger Property="IsDragging" Value="True">
+                <Setter TargetName="dot" Property="Width" Value="8"/><Setter TargetName="dot" Property="Height" Value="8"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="MixThumb" TargetType="Thumb" BasedOn="{StaticResource FlyThumb}"/>
+
+    <!-- Windows 11-style slider: filled accent track, ringed thumb that grows on hover. -->
+    <Style x:Key="FlySlider" TargetType="Slider">
+      <Setter Property="IsMoveToPointEnabled" Value="False"/>
+      <Setter Property="LargeChange" Value="0"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Grid Height="24" Background="Transparent">
+              <Border Height="4" CornerRadius="2" Background="{DynamicResource FlyTrack}" VerticalAlignment="Center"/>
+              <Track x:Name="PART_Track">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+                    <RepeatButton.Template>
+                      <ControlTemplate TargetType="RepeatButton">
+                        <Grid Background="Transparent"><Border Height="4" CornerRadius="2,0,0,2" Background="{DynamicResource Accent}" VerticalAlignment="Center"/></Grid>
+                      </ControlTemplate>
+                    </RepeatButton.Template>
+                  </RepeatButton>
+                </Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command="Slider.IncreaseLarge" Style="{StaticResource TrackBtn}"/>
+                </Track.IncreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb Style="{StaticResource FlyThumb}"/>
+                </Track.Thumb>
+              </Track>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Round icon button (mute, settings). -->
+    <Style x:Key="IconBtn" TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="b" Width="34" Height="34" CornerRadius="6" Background="Transparent">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Press}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Segmented option inside a pill track. -->
+    <Style x:Key="FlySeg" TargetType="RadioButton">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="b" CornerRadius="5" Background="Transparent" Padding="4,6" Margin="2">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <TextBlock x:Name="ic" Text="{TemplateBinding Tag}" FontFamily="{StaticResource Icons}" FontSize="13"
+                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ContentPresenter VerticalAlignment="Center"/>
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="ic" Property="Visibility" Value="Collapsed"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="b" Property="Background" Value="{DynamicResource AccentFill}"/>
+                <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="SegTrack" TargetType="Border">
+      <Setter Property="Background" Value="{DynamicResource Inset}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource InsetLine}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="7"/>
+    </Style>
+
+    <!-- Favourite EQ chip. -->
+    <Style x:Key="FavChip" TargetType="RadioButton">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="b" CornerRadius="14" Background="{DynamicResource Inset}" BorderBrush="{DynamicResource InsetLine}" BorderThickness="1"
+                    Padding="12,5" Margin="0,0,6,6" MaxWidth="320">
+              <ContentPresenter VerticalAlignment="Center">
+                <ContentPresenter.Resources>
+                  <Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
+                </ContentPresenter.Resources>
+              </ContentPresenter>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="b" Property="Background" Value="{DynamicResource AccentFill}"/>
+                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="Label" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource Dim}"/>
+      <Setter Property="Margin" Value="0,0,0,6"/>
+    </Style>
+  </Window.Resources>
+
+  <!-- Tint over the acrylic backdrop (also the fallback background when acrylic is unavailable). -->
+  <Border x:Name="Root" Background="{DynamicResource Fly}">
+    <Grid>
+      <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+      <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly" Focusable="False">
+      <StackPanel x:Name="Body" Margin="18,16,18,14">
+        <!-- Header: device + connection -->
+        <Grid Margin="0,0,0,14">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+          <Image x:Name="AppIcon" Width="28" Height="28" VerticalAlignment="Center" Margin="0,0,10,0"/>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock x:Name="TitleText" Text="Arctis Nova Pro Wireless" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+              <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="{DynamicResource Bad}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+              <TextBlock x:Name="StatusText" Text="Base station not found" FontSize="12" Foreground="{DynamicResource Dim}"/>
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+
+        <!-- A headset that is only read: facts instead of the controls below -->
+        <Grid x:Name="Facts" Visibility="Collapsed">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        </Grid>
+
+        <StackPanel x:Name="Controls">
+        <!-- Volume -->
+        <Grid Margin="0,0,0,2">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="52"/></Grid.ColumnDefinitions>
+          <Button x:Name="MuteBtn" AutomationProperties.Name="Mute sound" Style="{StaticResource IconBtn}" Click="OnMute" ToolTip="Mute" Margin="-8,0,4,0">
+            <TextBlock x:Name="VolIcon" Text="&#xE767;" FontFamily="{StaticResource Icons}" FontSize="16"/>
+          </Button>
+          <Slider x:Name="VolSlider" AutomationProperties.Name="Headset volume" Grid.Column="1" Style="{StaticResource FlySlider}" Minimum="0" Maximum="100"
+                  SmallChange="2" LargeChange="10" ValueChanged="OnVolume" ToolTip="Headset volume"/>
+          <TextBlock x:Name="VolText" Grid.Column="2" Text="0%" FontSize="14" TextAlignment="Right" VerticalAlignment="Center"/>
+        </Grid>
+
+        <!-- Mic volume -->
+        <Grid Margin="0,0,0,2">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="52"/></Grid.ColumnDefinitions>
+          <Border Width="34" Height="34" Margin="-8,0,4,0">
+            <TextBlock x:Name="MicIcon" Text="&#xE720;" FontFamily="{StaticResource Icons}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <Slider x:Name="MicSlider" AutomationProperties.Name="Microphone volume" Grid.Column="1" Style="{StaticResource FlySlider}" Minimum="1" Maximum="100"
+                  ValueChanged="OnMic" ToolTip="Microphone volume"/>
+          <TextBlock x:Name="MicText" Grid.Column="2" Text="–" FontSize="14" TextAlignment="Right" VerticalAlignment="Center"/>
+        </Grid>
+
+        <!-- Game/chat mix: only here once it has been used -->
+        <Grid x:Name="MixRow" Height="34" Visibility="Collapsed">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBlock Text="Game" FontSize="12" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+          <Slider x:Name="MixSlider" AutomationProperties.Name="Game and chat mix" Grid.Column="1" Style="{StaticResource MixSlider}" VerticalAlignment="Center"
+                  IsMoveToPointEnabled="False" ValueChanged="OnMix" ToolTip="Game and chat mix. Towards one side, the other gets quieter."/>
+          <TextBlock Text="Chat" Grid.Column="2" FontSize="12" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+        </Grid>
+
+        <!-- Noise control -->
+        <TextBlock Text="Noise control" Style="{StaticResource Label}" Margin="0,12,0,6"/>
+        <Border Style="{StaticResource SegTrack}">
+          <UniformGrid Columns="3">
+            <RadioButton x:Name="NcOff" AutomationProperties.Name="Noise control off" Content="Off" Tag="&#xE711;" GroupName="fnc" Style="{StaticResource FlySeg}" Checked="OnNoise"/>
+            <RadioButton x:Name="NcTr" Content="Transparency" Tag="&#xE890;" GroupName="fnc" Style="{StaticResource FlySeg}" Checked="OnNoise"/>
+            <RadioButton x:Name="NcAnc" AutomationProperties.Name="Noise cancelling" Content="ANC" Tag="&#xE7F6;" GroupName="fnc" Style="{StaticResource FlySeg}" Checked="OnNoise"/>
+          </UniformGrid>
+        </Border>
+        <Grid x:Name="TrRow" Margin="0,8,0,0">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="52"/></Grid.ColumnDefinitions>
+          <TextBlock Text="Level" FontSize="12" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="2,0,12,0"/>
+          <Slider x:Name="TrSlider" AutomationProperties.Name="Transparency level" Grid.Column="1" Style="{StaticResource FlySlider}" Minimum="1" Maximum="10"
+                  IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="OnTransparency" ToolTip="Transparency level"/>
+          <TextBlock x:Name="TrText" Grid.Column="2" FontSize="13" TextAlignment="Right" VerticalAlignment="Center"/>
+        </Grid>
+
+        <!-- Sidetone -->
+        <TextBlock Text="Sidetone" Style="{StaticResource Label}" Margin="0,14,0,6"/>
+        <Border Style="{StaticResource SegTrack}">
+          <UniformGrid Columns="4">
+            <RadioButton x:Name="St0" AutomationProperties.Name="Sidetone off" Content="Off" GroupName="fst" Style="{StaticResource FlySeg}" Checked="OnSidetone"/>
+            <RadioButton x:Name="St1" AutomationProperties.Name="Sidetone low" Content="Low" GroupName="fst" Style="{StaticResource FlySeg}" Checked="OnSidetone"/>
+            <RadioButton x:Name="St2" AutomationProperties.Name="Sidetone medium" Content="Medium" GroupName="fst" Style="{StaticResource FlySeg}" Checked="OnSidetone"/>
+            <RadioButton x:Name="St3" AutomationProperties.Name="Sidetone high" Content="High" GroupName="fst" Style="{StaticResource FlySeg}" Checked="OnSidetone"/>
+          </UniformGrid>
+        </Border>
+
+        <!-- Favourite EQs -->
+        <Grid Margin="0,14,0,8">
+          <TextBlock Text="EQ" FontSize="12" Foreground="{DynamicResource Dim}"/>
+          <TextBlock x:Name="EqNow" FontSize="12" Foreground="{DynamicResource Dim}" HorizontalAlignment="Right"
+                     TextTrimming="CharacterEllipsis" MaxWidth="250" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        </Grid>
+        <WrapPanel x:Name="FavPanel"/>
+        <TextBlock x:Name="FavHint" FontSize="12" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" Margin="0,0,0,4"
+                   Text="Starred presets appear here."/>
+        </StackPanel>
+      </StackPanel>
+      </ScrollViewer>
+
+      <!-- Footer: battery left, settings right (like Windows Quick Settings). -->
+      <Border Grid.Row="1" Background="{DynamicResource FlyFoot}" BorderBrush="{DynamicResource InsetLine}" BorderThickness="0,1,0,0" Padding="18,6,10,6">
+        <Grid>
+          <StackPanel x:Name="BatteryPanel" Orientation="Horizontal" VerticalAlignment="Center"/>
+          <Button Style="{StaticResource IconBtn}" HorizontalAlignment="Right" Click="OnOpen" AutomationProperties.Name="Open BaseDeck" ToolTip="Open BaseDeck">
+            <TextBlock Text="&#xE713;" FontFamily="{StaticResource Icons}" FontSize="16"/>
+          </Button>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

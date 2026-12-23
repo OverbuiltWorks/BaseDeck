@@ -1,0 +1,835 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Win32;
+using BaseDeck.Audio;
+using BaseDeck.Device;
+using BaseDeck.Eq;
+using BaseDeck.Games;
+using BaseDeck.Presets;
+
+namespace BaseDeck.UI;
+
+// The base station: connecting, following its state, writing, saving, and everything that can interrupt that.
+public partial class MainWindow
+{
+    [Flags] internal enum PauseReason { None = 0, Sleep = 1, OtherUser = 2 }
+    private bool _paused;          // has let go of everything, for one of these reasons
+    private PauseReason _pausedFor;
+    private bool _headsetOn;
+    private bool? _ggRunning;
+    private bool _ggNoticeDismissed;
+    private HeadsetBackup? _backup;
+    private readonly SaveSchedule _saves = new();
+    private long _lastVolumeActivity;
+    private bool _wasAbsent;       // no base station the last time we looked
+    private DateTime? _absentSince;
+    private int _unanswered;       // connections in a row that got no answer
+    private bool _unsavedWhenGone; // when the connection broke off; the base station may have kept its power
+    private bool _heardWhileConnecting;
+    private bool _settingsPending; // the headset has linked but not told its settings yet
+    private int _writeSeq;         // counts writes, so a reading from before one isn't shown after it
+    private DateTime _lastWrite;   // of any setting, by Clock
+    private object? _refreshPlanned;
+
+    /// <summary>Only for measuring gaps: goes on evenly when someone sets the PC's clock.
+    /// It doesn't start at zero, so that also just after the PC has started an hour can be taken off.</summary>
+    private static DateTime Clock => DateTime.UnixEpoch.AddMilliseconds(Environment.TickCount64);
+
+    private async Task ConnectAsync()
+    {
+        if (_exiting || _paused || _dev != null || _connecting) return;
+        _connecting = true;
+        NovaProDevice? dev = null;
+        try
+        {
+            dev = await Task.Run(_services.OpenStation);
+            if (dev == null)
+            {
+                if (await ConnectModelAsync()) return;
+                _wasAbsent = true;
+                // A cable that was pulled out for a moment needs no advice; one that isn't there at the start does.
+                _absentSince ??= _everConnected ? Clock : DateTime.MinValue;
+                if (!_exiting) ShowDisconnected(notice: Clock - _absentSince > TimeSpan.FromSeconds(10) ? HowToConnect : null, kind: NoticeKind.Info);
+                return;
+            }
+            if (_exiting || _paused) { dev.Dispose(); return; }
+            _dev = dev;
+            ShowModelPage(null);
+            dev.EventReceived += r => Dispatcher.BeginInvoke(() => OnDeviceEvent(dev, r));
+            dev.Disconnected += () => Dispatcher.BeginInvoke(() => OnDisconnected(dev));
+            if (_wasAbsent)
+            {
+                _wasAbsent = false;
+                ShowConnection("Warn", "Base station is starting…");
+                await Task.Delay(_services.StartTime);
+                if (_exiting || _dev != dev) return;
+            }
+
+            // Only listen until the replies have proved to be what this app expects.
+            var state = await dev.ReadStateAsync();
+            if (_exiting || _dev != dev) return;
+            if (dev.ReadOnlyReason != null && (++_unanswered < 3 || !state.Responding))
+            {
+                // No answer, or half of one: normal for a few seconds after it gets power.
+                LetGo(dev);
+                if (_unanswered < 3) ShowDisconnected("Base station is starting…");
+                else ShowDisconnected("Base station isn't answering", "The base station is plugged in but isn't answering. Unplug its USB cable, wait a few seconds and plug it back in.");
+                return;
+            }
+            _unanswered = 0;
+            _absentSince = null;
+            _everConnected = true;
+            Notices.Remove("connection");
+            if (dev.ReadOnlyReason == null && (_backup = HeadsetBackup.Keep(dev.ProductId, state, _backup)) == null) RefreshSoon(2000);
+            ShowBackup();
+            if (dev.ReadOnlyReason == null) // before a game or the page takes "no EQ" for what the user has chosen
+            {
+                if (_settings.ComparingWithoutEq && state.EqPreset == 0 && await RunDevice(d => d.SelectEqPresetAsync(StationProtocol.CustomSlot), save: false)) state.EqPreset = StationProtocol.CustomSlot;
+                if (_exiting || _dev != dev) return;
+            }
+            ShowState(state);
+            if (state.SettingsPending) RefreshWhenLinked();
+            if (_unsavedWhenGone && dev.ReadOnlyReason == null) { _unsavedWhenGone = false; ScheduleSave(); }
+            ShowModelNotice(dev, state);
+            _ = NoteOtherHeadsetsAsync(dev);
+            if (state.StationVolume is int v) _bridge?.OnHardwareVolume(v);
+            _bridge?.Refresh();
+            _blindTries = 0;
+            await EndBlindTestAsync();
+            await CheckGgAsync();
+            if (_exiting || _dev != dev) return;
+            ScreenConnected();
+            await SettleDialAsync(state.SonarModeOn);
+        }
+        catch (StationUnavailableException ex)
+        {
+            if (dev != null && _dev == dev) LetGo(dev);
+            if (!_exiting) ShowDisconnected("Base station is in use", ex.Message + " Close SteelSeries GG and other headset tools; BaseDeck keeps trying.");
+        }
+        catch (Exception ex)
+        {
+            // Pulled out halfway through is normal; the reconnect timer tries again.
+            if (ex is not (OperationCanceledException or ObjectDisposedException or System.IO.IOException)) App.Log(ex);
+            if (dev != null && _dev == dev) LetGo(dev);
+            if (!_exiting) ShowDisconnected();
+        }
+        finally { _connecting = false; }
+        if (_heardWhileConnecting) RefreshSoon(); // it may have been after the reading
+        _heardWhileConnecting = false;
+    }
+
+    private void LetGo(NovaProDevice dev)
+    {
+        if (_dev == dev) _dev = null;
+        dev.Dispose();
+    }
+
+    private void OnDisconnected(NovaProDevice dev)
+    {
+        if (_exiting || _dev != dev) return;
+        LetGo(dev);
+        _wasAbsent = true; // if it comes back, it has just started
+        ShowDisconnected();
+    }
+
+    private bool _everConnected;
+    private const string HowToConnect = "Plug the Arctis Nova Pro Wireless base station into this PC with its USB cable. BaseDeck connects by itself; there is nothing to set up. " +
+        "Bluetooth or a cable from the headset alone isn't enough. Other Arctis Nova headsets are shown as well, but nothing on them is changed yet.";
+
+
+    private void ShowDisconnected(string status = "Base station not found", string? notice = null, NoticeKind kind = NoticeKind.Warning)
+    {
+        GameUnplugged();
+        _headsetOn = false;
+        _settingsPending = false;
+        _comparing = false;
+        _eqShown = false;
+        _unsavedWhenGone |= _saves.Pending; // this runs again with every try to connect
+        _saves.Forget(); // unsaved changes may have gone with the power; if not, they are saved after connecting
+        _saveTimer.Stop();
+        ShowConnection("Bad", status);
+        if (notice != null) Notices.Show("connection", kind, notice); else Notices.Remove("connection");
+        _connectionAdvice = notice;
+        AskDial(false);
+        Notices.Remove("model");
+        Notices.Remove("write");
+        Notices.Remove("others");
+        Notices.Remove("screen");
+        ForgetStation();
+        _hs = new HeadsetStatus();
+        _refreshPlanned = null;
+        UpdateBattery(null, null, false, false);
+        SetDeviceControlsEnabled();
+        _bridge?.OnHardwareGone();
+        PublishHeadset();
+        ShowBridgeStatus();
+        ShowModel();
+    }
+
+    private string _connDot = "Bad";
+    private void ShowConnection(string brush, string text)
+    {
+        _connDot = brush;
+        ConnDot.Use(System.Windows.Shapes.Shape.FillProperty, brush);
+        ConnText.Say(text);
+    }
+
+    private void ShowModelNotice(NovaProDevice dev, DeviceState s)
+    {
+        ConnText.ToolTip = $"Model {dev.ProductId:X4}, firmware {s.Firmware ?? "unknown"}";
+        if (dev.ReadOnlyReason is string why)
+            Notices.Show("model", NoticeKind.Warning, $"BaseDeck only shows what it can read and changes nothing, because {why} " +
+                $"Please report this with the model ({dev.ProductId:X4}) and firmware ({s.Firmware ?? "unknown"}).");
+        else if (dev.ProductId != NovaProDevice.TestedProductId && !_settings.ModelNoticeSeen.Contains($"{dev.ProductId:X4}"))
+            Notices.Show("model", NoticeKind.Info, $"BaseDeck hasn't been tested on this version of the base station ({dev.ProductId:X4}). It answers as expected, " +
+                "and its settings were backed up before anything is changed.", ("Got it", () =>
+                {
+                    _settings.ModelNoticeSeen.Add($"{dev.ProductId:X4}");
+                    _settings.Save();
+                    Notices.Remove("model");
+                }));
+        else Notices.Remove("model");
+    }
+
+    // ---- SteelSeries GG -----------------------------------------------------------------------
+
+    /// <summary>
+    /// GG, while Sonar runs, makes the dial mix game and chat instead of changing the volume, and leaves it so when it
+    /// doesn't shut down cleanly. Undo that only when the user has said so, and never fight a running GG over it.
+    /// </summary>
+    private async Task SettleDialAsync(bool? chatMix)
+    {
+        _ggLeft = false;
+        if (WantsMixDial) { AskDial(false); await ApplyMixDialAsync(); return; }
+        EndDialMix(); // GG may have started while the PC slept
+        ShowDial(chatMix);
+        // Whoever has chosen BaseDeck's own mix for the dial gets it back when GG has quit: there is nothing to ask.
+        if (chatMix != true || _settings.Dial == "chatmix" || _settings.MixDial || _dev?.ReadOnlyReason != null) { AskDial(false); return; }
+        if (_settings.Dial == "volume" && _ggRunning != true) { AskDial(false); await SetDialAsync(false); return; }
+        AskDial(true);
+    }
+
+    private bool _ggLeft;  // GG has quit, and what it did with the dial is still to be read
+    private bool _askDial; // GG has set the dial to mix game and chat, and the user is asked whether that should stay
+
+    private void AskDial(bool ask)
+    {
+        _askDial = ask;
+        ShowGgNotice();
+    }
+
+    private const string SonarMicrophone = "If Discord uses Sonar's microphone, choose the headset's there: Sonar's is silent without GG.";
+
+    /// <summary>One message about GG at a time: while it runs, the question about the dial is part of the warning.</summary>
+    private void ShowGgNotice()
+    {
+        bool runs = _ggRunning == true && _dev != null;
+        void Answered(Action action) { _ggNoticeDismissed = runs; action(); }
+        (string, Action)[] answers =
+        [
+            ("Make it a volume dial", () => Answered(() => _ = ChooseDialAsync(false))),
+            ("Leave it", () => Answered(() =>
+            {
+                _settings.Dial = "chatmix"; // only remembered: nothing is sent
+                _settings.Save();
+                AskDial(false);
+            })),
+        ];
+        if (_askDial && !runs && !_ggLeft)
+            Notices.Show("dial", NoticeKind.Info, "SteelSeries GG left the headset's dial set to mix game and chat, and that does nothing while GG isn't running. " +
+                "BaseDeck can make it a volume dial again, or use it for its own mix. The Dial setting gives it back.",
+                answers[0], ("Use it for BaseDeck's mix", () => _ = ChooseMixDialAsync(true)), answers[1]);
+        else Notices.Remove("dial");
+
+        if (runs && _askDial)
+            Notices.Show("gg", NoticeKind.Warning, "SteelSeries GG is running too and has set the headset's dial to mix game and chat. Both apps set the same headset, " +
+                "so GG may change back what you set here, also the dial. To use BaseDeck alone, right-click GG's tray icon and choose Quit. " + SonarMicrophone, answers);
+        else if (runs && !_ggNoticeDismissed)
+            Notices.Show("gg", NoticeKind.Warning, "SteelSeries GG is running too. Both apps set the same headset, so changes made here may be changed back. " +
+                "To use BaseDeck alone, right-click GG's tray icon and choose Quit. " + SonarMicrophone, ("OK", () => Answered(ShowGgNotice)));
+        else Notices.Remove("gg");
+    }
+
+    private void ShowDial(bool? chatMix)
+    {
+        bool was = _loading;
+        _loading = true;
+        DialVolume.IsChecked = chatMix == false;
+        DialMix.IsChecked = chatMix == true;
+        ShowMixDial();
+        _loading = was;
+    }
+
+    private async void OnDial(object sender, RoutedEventArgs e)
+    {
+        if (!_loading) await ChooseDialAsync(sender == DialMix);
+    }
+
+    private async Task ChooseDialAsync(bool chatMix)
+    {
+        _settings.Dial = chatMix ? "chatmix" : "volume";
+        ForgetMixDial();
+        _settings.Save();
+        AskDial(false);
+        await SetDialAsync(chatMix);
+    }
+
+    private async Task SetDialAsync(bool chatMix)
+    {
+        if (await RunDevice(d => d.SetDialAsync(chatMix), save: false)) ShowDial(chatMix);
+        else if (_dev != null) ShowDial(!chatMix); // the button that was clicked is already checked
+    }
+
+    private async Task CheckGgAsync()
+    {
+        bool ran = _ggRunning == true;
+        try { _ggRunning = await Task.Run(_services.GgRunning); }
+        catch (Exception e) { App.Log(e); return; }
+        _ggLeft |= ran && _ggRunning == false;
+        if (_exiting) return;
+        ShowModel();
+        if (_mixDialSent != null && !WantsMixDial) _ = ApplyMixDialAsync(); // the dial is GG's now, or giving it back failed
+        ShowMixDial();
+        if (_ggRunning != true) _ggNoticeDismissed = false;
+        ShowGgNotice();
+    }
+
+    // ---- Backup -------------------------------------------------------------------------------
+
+    private void ShowBackup()
+    {
+        // Half of them live in the headset and would be lost on one that is off.
+        RestoreBtn.IsEnabled = CanRestore;
+        BackupText.Text = _backup == null
+            ? "The headset's settings are backed up the first time it connects, before BaseDeck changes anything."
+            : _backup.Unwritten is { } why ? $"The headset's old settings couldn't be backed up yet: {why}"
+            : $"BaseDeck backed up the headset's settings as they were on {_backup.Taken:d MMMM yyyy}." + (_headsetOn ? "" : " Switch the headset on to put them back.");
+    }
+
+    private bool CanRestore => _backup != null && _dev is { ReadOnlyReason: null } && _hs.Station && _headsetOn;
+
+    private async void OnRestore(object sender, RoutedEventArgs e)
+    {
+        if (_backup is not { } b) return;
+        if (!Prompt.Confirm(this, "Put old settings back", $"Put back the EQ, output gain, noise control, microphone, light, power, dial and base station settings the headset had on {b.Taken:d MMMM yyyy}?\n\n" +
+                "The volume and your presets stay as they are." +
+                (b.Changes(StationSetting.WirelessMode, _station) ? "\n\nThe wireless mode changes too, so the sound may drop out for a moment." : ""),
+                "Put them back")) return;
+        await RestoreBackupAsync();
+    }
+
+    internal async Task RestoreBackupAsync()
+    {
+        if (_backup is not { } b || !CanRestore) return;
+        var before = _settings.EqBeforeBlindTest;
+        _settings.EqBeforeBlindTest = null; // putting that back meanwhile would undo some of this
+        if (!await RunDevice(d => b.RestoreAsync(d))) { _settings.EqBeforeBlindTest ??= before; return; }
+        if (before != null) _settings.Save();
+        ForgetGame();
+        _comparing = false; // what was restored is what stays
+        if (b.WindowsMicLevel is float level) _micLevel.SetScalar(level);
+        if (b.ChatMix is bool mix)
+        {
+            // Without the mix: back to not having been asked, rather than to undoing GG's setting unasked.
+            _settings.Dial = mix ? "chatmix" : _settings.Dial == "chatmix" ? null : _settings.Dial;
+            ForgetMixDial();
+            _settings.Save();
+            ShowDial(mix);
+            AskDial(false);
+        }
+        await RefreshStateAsync();
+        Notices.Show("backup", NoticeKind.Info, "The headset's old settings are back.", ("OK", () => Notices.Remove("backup")));
+    }
+
+    // ---- Following the hardware ----------------------------------------------------------------
+
+    /// <summary>The headset dial and base-station knob change the volume on the hardware: follow them.</summary>
+    internal async Task PollVolumeAsync(bool now = true)
+    {
+        var dev = _dev;
+        if (_exiting || dev == null || _pollingVolume || _connecting) return;
+        // Ask often while something is happening or shown, and half as often otherwise. Knob events ask at once.
+        if (!now && !IsVisible && _flyout?.IsVisible != true && Environment.TickCount64 - _lastVolumeActivity > 10_000 && (_volumePollTick++ & 1) != 0) return;
+        _pollingVolume = true;
+        int turns = _knobTurns;
+        try
+        {
+            if (await dev.ReadStationAsync() is not { } a || _exiting || _dev != dev) return;
+            if (turns != _knobTurns) return; // turned meanwhile: this is from before, so read again
+            if (a.Volume == _knobSaid) _knobKnown = true;
+            if (_bridge != null && NovaProDevice.VolumeSteps >= a.Volume && VolumeBridge.RawToPercent(a.Volume) != _bridge.Percent) _lastVolumeActivity = Environment.TickCount64;
+            if (dev.ReadOnlyReason != null) { _bridge?.OnHardwareGone(); return; } // or the volume keys would be taken without doing anything
+            _bridge?.OnHardwareVolume(a.Volume);
+            // The same reply holds other settings: catch changes made elsewhere (skip right after our own writes).
+            if (_micWriter?.Busy != true && !WroteRecently)
+            {
+                bool was = _loading;
+                _loading = true;
+                try
+                {
+                    int st = a.Sidetone;
+                    if (st != _hs.Sidetone) { SidetoneButtons[st].IsChecked = true; _hs.Sidetone = st; if (_headsetSettled) SetByHandInGame(_session?.Sidetone, st); }
+                    if (a.Gain is 1 or 2) (a.Gain == 2 ? GainHigh : GainLow).IsChecked = true;
+                    if (a.EqSlot != _soundSlot) RefreshSoon();
+                    if (a.MicVolume is int mv and >= 1 and <= 10)
+                    {
+                        _hs.MicVolume = mv;
+                        int combined = MicLevel.Combine(mv, _micLevel.GetScalar() ?? 1f);
+                        // Windows rounds its level to whole dB: ignore ±1 % read-back noise.
+                        if (_micPercent is not int cur || Math.Abs(cur - combined) > 1)
+                        { _micPercent = combined; MicSlider.Value = combined; UpdateSliderLabels(); }
+                    }
+                }
+                finally { _loading = was; }
+                PublishHeadset();
+            }
+        }
+        catch (Exception e) { LogUnlessGone(e); }
+        finally { _pollingVolume = false; }
+        if (turns != _knobTurns) _ = PollVolumeAsync();
+    }
+    private int _volumePollTick, _knobTurns, _knobSaid = -1;
+    private bool _knobKnown;
+
+    /// <summary>A reading, or the base station's own echo, may still be from before our last write.</summary>
+    private bool WroteRecently => Clock - _lastWrite < TimeSpan.FromMilliseconds(1000);
+
+    /// <summary>Talking to a base station that was just unplugged fails in these ways; the reconnect timer deals with it.</summary>
+    private static void LogUnlessGone(Exception e)
+    {
+        if (e is not (OperationCanceledException or ObjectDisposedException or System.IO.IOException)) App.Log(e);
+    }
+
+    /// <summary>Some settings live in the headset and can't be read or changed while it is off.</summary>
+    private void SetDeviceControlsEnabled()
+    {
+        bool station = _dev is { ReadOnlyReason: null } && _hs.Station;
+        bool headset = station && _headsetOn;
+        VolSlider.IsEnabled = MuteBtn.IsEnabled = station && _bridge != null;
+        foreach (var c in new UIElement[] { SmCustom, SmFlat, SmBass, SmFocus, SmSmiley, GainLow, GainHigh, DialVolume, DialMix }) c.IsEnabled = station;
+        foreach (var c in new UIElement[] { NcOff, NcTr, NcAnc, MicSlider, St0, St1, St2, St3, LedSlider, AutoOffSlider }) c.IsEnabled = headset;
+        ShowMicMuted();
+        ApplyStatus.Text = _dev == null ? "Not connected: presets and sliders can be tried, but nothing is sent." : station ? "" : "Read-only";
+        ShowBackup();
+        if (!station) _comparing = false;
+        ShowStation();
+        ShowHistory();
+        UpdateTransparencyEnabled();
+        ShowWelcomeState();
+        ShowOutput();
+        ShowMixDial();
+    }
+
+    private void ShowState(DeviceState s)
+    {
+        _loading = true;
+        try
+        {
+            _hs.Station = true;
+            _settingsPending = s.SettingsPending;
+            _hs.Apply(s);
+            if (s.HeadsetBattery != null) ShowPower(s.HeadsetBattery.Value, s.SpareBattery, s.HeadsetOnline, s.HeadsetCharging);
+            else ShowConnection("Warn", "Base station connected");
+            if (s.Noise is NoiseMode nm) NoiseButton(nm).IsChecked = true;
+            if (s.TransparencyLevel is int tl and >= 1 and <= 10) TrSlider.Value = tl;
+            if (s.Gain is int g and (1 or 2)) (g == 2 ? GainHigh : GainLow).IsChecked = true;
+            if (s.MicVolume is int mv and >= 1 and <= 10)
+            {
+                _micPercent = MicLevel.Combine(mv, _micLevel.GetScalar() ?? 1f);
+                MicSlider.Value = _micPercent.Value;
+            }
+            if (s.Sidetone is int st and >= 0 and <= 3) SidetoneButtons[st].IsChecked = true;
+            if (s.MicLed is int ml and >= 1 and <= 10) LedSlider.Value = ml;
+            if (s.AutoOff is int ao and >= 0 and <= 6) AutoOffSlider.Value = ao;
+            UpdateSliderLabels();
+
+            // Show what the base station is actually playing.
+            if (s.EqPreset != null) ShowSoundMode(s.EqPreset);
+            if (s.CustomEq != null && !EditingEq) ShowStationEq(BeforeBlindTest?.Gains ?? s.CustomEq); // what was only compared isn't the user's
+        }
+        finally { _loading = false; }
+        ShowStation(s);
+        SetDeviceControlsEnabled();
+        PublishHeadset();
+        ShowBridgeStatus();
+        _ = SyncGameAsync();
+    }
+
+    private const string EqOnStation = "Custom EQ (on base station)";
+    private bool _eqShown;
+    private bool EditingEq => _blindTest || _eqDebounce.IsEnabled || _applyingEq || _eqSliders.Any(s => s.IsMouseCaptureWithin);
+
+    /// <summary>
+    /// The middle panel always shows the curve in the Custom slot, whichever sound mode is playing. Another program,
+    /// another PC or an unsaved change lost to a power cut can make it differ from what was on screen.
+    /// </summary>
+    private void ShowStationEq(double[] gains)
+    {
+        bool same = gains.SequenceEqual(_gains);
+        if (_eqShown && same) return;
+        // Made while the base station was away, or lost with its power: Undo brings it back.
+        if (!_eqShown && !same && !GameHasEq && _history.CanUndo) BeforeEqChange();
+        _eqShown = true;
+        var match = GameHasEq && GameSound.Of(_playing, _presets)?.Preset is { } game && game.HardwareGains.SequenceEqual(gains) ? game
+            : _presets.FirstOrDefault(p => p.Key == _settings.LastPresetKey) ?? _presets.FirstOrDefault(p => p.Name == _settings.LastPreset);
+        if (match != null && !match.HardwareGains.SequenceEqual(gains)) match = null;
+        _current = match;
+        _presetSelectionSeq++;
+        SetGains(gains, match?.Parametric);
+        ShowPresetHeader(match, match?.Name ?? (gains.All(g => g == 0) ? "Flat" : EqOnStation));
+        bool was = _loading;
+        _loading = true;
+        PresetList.SelectedItem = match;
+        _loading = was;
+    }
+
+    /// <summary>Send the headset status to pipe clients if it changed.</summary>
+    private void PublishHeadset()
+    {
+        ShowMicMuted();
+        var json = _hs.ToJson();
+        if (json == _lastHeadsetJson) return;
+        _lastHeadsetJson = json;
+        PageMic.ShowHeadset(WhyVoiceSilent);
+        _bridge?.PublishHeadset(json);
+    }
+
+    private void ShowPower(int battery, int? spare, bool online, bool charging)
+    {
+        bool changed = online != _headsetOn;
+        _headsetOn = online;
+        _hs.SetPower(battery, spare, online, charging);
+        UpdateBattery(battery, spare, online, charging);
+        CheckLowBattery(battery, spare, online, charging);
+        ScreenPower(battery, spare, online, charging);
+        ShowConnection(online ? "Good" : "Warn", online ? "Connected" : "Headset is off");
+        if (changed) { SetDeviceControlsEnabled(); HeadsetOnInGame(online); }
+    }
+
+    private void UpdateBattery(int? headset, int? spare, bool online, bool charging)
+    {
+        BatteryPanel.Children.Clear();
+        BatteryPanel.Children.Add(BatteryBadge.Create("Headset", online ? headset : null, charging, online ? null : (_dev == null ? "—" : "off")));
+        // A spare battery reports a level only while it sits in the base station's charging slot.
+        if (spare is int sp)
+        {
+            BatteryPanel.Children.Add(new FrameworkElement { Width = 14 });
+            BatteryPanel.Children.Add(BatteryBadge.Create("Base station", sp, true, null)); // the slot charges it
+        }
+    }
+
+    internal async Task PollBatteryAsync()
+    {
+        bool ggRan = _ggRunning == true;
+        await CheckGgAsync();
+        var dev = _dev;
+        if (_exiting || dev == null || _connecting) return;
+        if (ggRan != (_ggRunning == true)) { ShowScreenCare(); _ = LookAtScreenAsync(); }
+        try
+        {
+            if (_ggLeft)
+            {
+                // It may have given the dial back, or left it.
+                var s = await dev.ReadStateAsync();
+                if (_exiting || _dev != dev) return;
+                if (s.Responding && s.SonarModeOn is bool mix) await SettleDialAsync(mix);
+            }
+            if (await dev.ReadBatteryAsync() is not { } b || _exiting || _dev != dev) return;
+            bool cameOn = b.Online && !_headsetOn;
+            ShowPower(b.Headset, b.Spare, b.Online, b.Charging);
+            _hs.MicMuted = b.MicMuted;
+            PublishHeadset();
+            // Or the last reading failed, or the noise button was pressed while nobody listened yet.
+            if (cameOn || dev.Unread || _settingsPending || !_eqShown || b.Noise is { } noise && noise != _hs.Noise && !WroteRecently) RefreshSoon();
+            if (_gameFailures > 0) { _gameFailures = 0; RefreshSoon(); } // it answers again: finish what a game began
+            _blindTries = 0;
+            await EndBlindTestAsync();
+        }
+        catch (Exception e) { LogUnlessGone(e); }
+    }
+
+    private void OnDeviceEvent(NovaProDevice dev, byte[] r)
+    {
+        if (_exiting || _dev != dev || r.Length < 3 || r[0] != StationProtocol.EventReport) return;
+        if (_connecting) { _heardWhileConnecting = true; return; }
+        bool mixDial = r[1] == StationProtocol.ChatMixMoved && (_mixDialOn == dev || _mixDialBusy);
+        if (!mixDial) ScreenSaw(r[1]); // our dial can waver by itself: only a turn counts
+        switch (r[1])
+        {
+            case StationProtocol.Volume: // the dial or the knob was turned
+                _knobTurns++;
+                _knobSaid = r[2];
+                // Once a reading has shown that the event names the new volume, there is no need to wait for one.
+                if (_knobKnown && dev.ReadOnlyReason == null) _bridge?.OnHardwareVolume(_knobSaid);
+                _ = PollVolumeAsync();
+                break;
+            case 0xB7: // battery / power
+                if (r.Length > 4 && r[2] <= 8 && r[3] <= 8)
+                {
+                    bool on = r[4] is 0x02 or 0x04 or 0x08;
+                    // The event doesn't say whether the headset is linked: when it seems to have come on, ask.
+                    if (on == _headsetOn || !on) ShowPower(NovaProDevice.BatteryPercent(r[2]), r[3] == 0 ? null : NovaProDevice.BatteryPercent(r[3]), on, r[4] == 0x02);
+                    PublishHeadset();
+                    if (on != _headsetOn) RefreshWhenLinked();
+                }
+                break;
+            case 0xB5: // radio link changed
+                RefreshWhenLinked();
+                break;
+            case StationProtocol.ChatMixMoved when mixDial:
+                OnMixDial(r);
+                break;
+            case StationProtocol.ChatMixMoved: // the dial moved the game/chat mix, so GG's mode is on whatever the flag says
+                if (DialMix.IsChecked != true && !WroteRecently) _ = SettleDialAsync(true);
+                break;
+            // Changed on the headset or the base station, or the echo of our own write: read what it is now.
+            case StationProtocol.EqSlot or 0x31 or StationProtocol.Gain or StationProtocol.Sidetone or StationProtocol.MicVolume
+                or StationProtocol.MicLed or StationProtocol.AutoOff:
+                RefreshSoon();
+                break;
+            case StationProtocol.Mix:
+            case var op when Enum.IsDefined((StationSetting)op):
+                RefreshSoon();
+                break;
+            case 0xBB when r[2] <= 1: // microphone mute button
+                _hs.MicMuted = r[2] == 1;
+                PublishHeadset();
+                break;
+            case StationProtocol.Noise or StationProtocol.Transparency when WroteRecently:
+                RefreshSoon();
+                break;
+            case StationProtocol.Noise when r[2] <= 2:
+                _loading = true;
+                NoiseButton((NoiseMode)r[2]).IsChecked = true;
+                _loading = false;
+                _hs.Noise = (NoiseMode)r[2];
+                if (_headsetSettled) SetByHandInGame(_session?.Noise, r[2]);
+                PublishHeadset();
+                break;
+            case StationProtocol.Transparency when r[2] is >= 1 and <= 10:
+                _loading = true;
+                TrSlider.Value = r[2];
+                _loading = false;
+                _hs.Transparency = r[2];
+                PublishHeadset();
+                break;
+        }
+    }
+
+    /// <summary>One full reading after a burst of events, and never one from before our own last write.</summary>
+    private async void RefreshSoon(int ms = 250)
+    {
+        if (_refreshPlanned != null) return;
+        var token = new object();
+        _refreshPlanned = token;
+        await Task.Delay(ms);
+        while (!_exiting && _refreshPlanned == token && (WroteRecently || EditingEq)) await Task.Delay(200);
+        if (_exiting || _refreshPlanned != token) return;
+        _refreshPlanned = null;
+        await RefreshStateAsync();
+    }
+
+    /// <summary>Right after the headset links, its settings still read as zero for a moment: look again a little later.</summary>
+    private async void RefreshWhenLinked()
+    {
+        RefreshSoon();
+        await Task.Delay(2000);
+        if (!_exiting && _dev != null) RefreshSoon();
+    }
+
+    private async Task RefreshStateAsync()
+    {
+        var dev = _dev;
+        if (_exiting || dev == null) return;
+        try
+        {
+            int seq = _writeSeq;
+            bool readOnly = dev.ReadOnlyReason != null;
+            var s = await dev.ReadStateAsync();
+            if (_exiting || _dev != dev || !s.Responding) return;
+            if (seq != _writeSeq) { RefreshSoon(); return; }
+            if (dev.ReadOnlyReason == null) _backup = HeadsetBackup.Keep(dev.ProductId, s, _backup) ?? _backup; // fills in what the headset couldn't tell while off
+            ShowState(s);
+            ShowBackup();
+            ShowModelNotice(dev, s);
+            _ = LookAtScreenAsync(); // this reading may have been the one that allows writing again
+            if (readOnly && dev.ReadOnlyReason == null) await SettleDialAsync(s.SonarModeOn);
+            await EndBlindTestAsync(); // if that failed before
+        }
+        catch (Exception e) { LogUnlessGone(e); }
+    }
+
+    // ---- Writing ------------------------------------------------------------------------------
+
+    /// <summary>Send something to the base station; true when it went out. Failures are shown, not swallowed.</summary>
+    private async Task<bool> RunDevice(Func<NovaProDevice, Task> action, bool save = true)
+    {
+        var d = _dev;
+        if (_exiting || d == null) return false;
+        _writeSeq++;
+        _lastWrite = Clock;
+        if (save) _toSave++;
+        try
+        {
+            await action(d);
+            _writeSeq++;
+            _lastWrite = Clock;
+            Notices.Remove("write");
+            if (save) ScheduleSave();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_exiting || _dev != d) return false; // it was unplugged: that is already on screen
+            LogUnlessGone(ex);
+            Notices.Show("write", NoticeKind.Error, ex is StationUnavailableException ? ex.Message
+                : "The last change didn't reach the headset. If this keeps happening, unplug the base station's USB cable and plug it back in.",
+                ("OK", () => Notices.Remove("write")));
+            _eqShown = false;
+            RefreshSoon(); // show what the headset really has
+            return false;
+        }
+        finally { if (save) _toSave--; }
+    }
+
+    private int _toSave; // changes on their way to the headset that are to be kept
+
+    /// <summary>Keep the settings after a power cut: one flash write once things are quiet, at most every 30 s.</summary>
+    private void ScheduleSave()
+    {
+        if (_exiting) return;
+        _saves.Changed(Clock);
+        RestartSaveTimer();
+    }
+
+    private void RestartSaveTimer()
+    {
+        _saveTimer.Stop();
+        if (GameHolds) return; // or the game's sound would be what is kept; goes on when that is over
+        if (_saves.DueIn(Clock) is not { } due) return;
+        _saveTimer.Interval = due + TimeSpan.FromMilliseconds(20);
+        _saveTimer.Start();
+    }
+
+    private async Task SaveIfDueAsync()
+    {
+        _saveTimer.Stop();
+        if (_saves.DueIn(Clock) is not { } due) return;
+        if (due > TimeSpan.Zero) { RestartSaveTimer(); return; }
+        if (GameHolds) return;
+        if (_comparing || _blindTest || BeforeBlindTest != null) { ScheduleSave(); return; } // or "no EQ", or what was compared, would be what is kept
+        if (BaseStation.Dragging) { ScheduleSave(); return; } // held still for a moment isn't let go
+        _saves.Saved(Clock);
+        SavedInGame();
+        if (!await RunDevice(d => d.SaveAsync(), save: false) && _dev != null) ScheduleSave(); // try again after the usual gap
+    }
+
+    // ---- Sleep and other Windows users -----------------------------------------------------------
+
+    private void WatchSystem()
+    {
+        SystemEvents.PowerModeChanged += OnPowerMode;
+        SystemEvents.SessionSwitch += OnSessionSwitch;
+    }
+
+    private void UnwatchSystem()
+    {
+        SystemEvents.PowerModeChanged -= OnPowerMode;
+        SystemEvents.SessionSwitch -= OnSessionSwitch;
+    }
+
+    private void OnPowerMode(object sender, PowerModeChangedEventArgs e)
+    {
+        // At once, not queued: Windows waits for this to return, but not for what is done later.
+        if (e.Mode == PowerModes.Suspend) Dispatcher.Invoke(() => Pause("The PC is going to sleep", PauseReason.Sleep));
+        else if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _ = ResumeAsync(2000, PauseReason.Sleep));
+    }
+
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason is SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect)
+            Dispatcher.BeginInvoke(() => Pause("Another Windows user is using this PC"));
+        else if (e.Reason is SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect)
+            Dispatcher.BeginInvoke(() => _ = ResumeAsync(500));
+        else if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.SessionUnlock)
+            Dispatcher.BeginInvoke(() => SetLocked(e.Reason == SessionSwitchReason.SessionLock));
+    }
+
+    /// <summary>Before letting go: end a game's profile, send a curve that was about to go out, and save. Waits a second at most.</summary>
+    private void FinishWriting(NovaProDevice dev)
+    {
+        if (_mixDialSent == dev) _screen.MayHaveRedrawn(); // it may show what the dial does
+        GiveMixDialBack(dev);
+        var back = BackFromGame();
+        var eq = !GameHasEq && _hs.Station && (_eqDebounce.IsEnabled || _applyingEq) ? (double[])_gains.Clone() : null;
+        bool comparing = _comparing && !GameHasEq, save = eq != null || _saves.Pending || _toSave > 0;
+        if (_session is { Eq: not null, Live: false }) save = false; // a game's EQ that can't be put back now must not be what is kept
+        if (_blindTest) eq = null;
+        // Closed or asleep in the middle of a blind comparison, or it couldn't be undone yet: what was compared must be neither left nor saved.
+        bool gameEq = _session is { Live: true, Eq: not null }; // then the user's own comes back anyway
+        var tried = eq == null && !gameEq ? BeforeBlindTest : null;
+        _eqDebounce.Stop();
+        _comparing = false;
+        if (!save && !comparing && back == null && tried == null) return;
+        _saves.Forget();
+        _screen.MayHaveRedrawn();
+        if (eq != null) _backup?.BeforeEqWrite(dev.ProductId);
+        try
+        {
+            bool done = Task.Run(async () =>
+            {
+                if (back != null) await back(dev);
+                if (tried != null)
+                {
+                    await dev.SetCustomEqAsync(tried.Gains!);
+                    if (tried.Slot is int slot and >= 0 and <= StationProtocol.LastSlot and not StationProtocol.CustomSlot) await dev.SelectEqPresetAsync(slot);
+                }
+                if (eq != null) await dev.SetCustomEqAsync(eq);
+                else if (comparing && tried == null) await dev.SelectEqPresetAsync(StationProtocol.CustomSlot);
+                if (save) await dev.SaveAsync();
+            }).Wait(1000);
+            if (done) KeepComparing();
+            if (done && back != null) GameIsBack();
+            if (done && save) SavedInGame();
+            if (done && !_blindTest && (tried != null || eq != null || gameEq) && _settings.EqBeforeBlindTest != null)
+            {
+                _settings.EqBeforeBlindTest = null;
+                _settings.Save();
+            }
+        }
+        catch (AggregateException e) { LogUnlessGone(e.GetBaseException()); }
+    }
+
+    /// <summary>Let go of the headset, the volume keys and the pipe, so another user's BaseDeck can have them.</summary>
+    internal void Pause(string why, PauseReason reason = PauseReason.OtherUser)
+    {
+        _pausedFor |= reason;
+        if (_exiting || _paused) return;
+        _paused = true;
+        if (_dev is { } dev)
+        {
+            FinishWriting(dev);
+            LeaveScreen(dev, pcGoesOff: reason == PauseReason.Sleep);
+            LetGo(dev);
+        }
+        LeaveModel();
+        ShowDisconnected(why);
+        StopBridge();
+        RunVoice();
+    }
+
+    internal async Task ResumeAsync(int settleMs, PauseReason reason = PauseReason.OtherUser)
+    {
+        _pausedFor &= ~reason;
+        if (reason == PauseReason.Sleep) _wasAbsent = true; // it may have restarted
+        // The PC can wake up with another user at it.
+        if (_exiting || !_paused || _pausedFor != PauseReason.None) return;
+        await Task.Delay(settleMs); // USB devices take a moment to come back
+        if (_exiting || !_paused || _pausedFor != PauseReason.None) return;
+        _paused = false;
+        StartBridge();
+        RunVoice();
+        await ConnectAsync();
+    }
+}

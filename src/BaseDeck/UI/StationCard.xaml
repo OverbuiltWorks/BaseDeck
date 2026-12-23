@@ -1,0 +1,117 @@
+<UserControl x:Class="BaseDeck.UI.StationCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <UserControl.Resources>
+    <Style x:Key="Row" TargetType="Grid"><Setter Property="Margin" Value="0,0,0,8"/><Setter Property="MinHeight" Value="28"/></Style>
+    <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+      <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="0,0,12,0"/>
+    </Style>
+    <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource Caption}"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <!-- Wide enough for the longest choice, and the same everywhere so the controls line up. -->
+    <GridLength x:Key="Right">206</GridLength>
+  </UserControl.Resources>
+  <Border Style="{StaticResource Card}">
+    <StackPanel>
+      <TextBlock Text="Base station" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
+
+      <Grid Style="{StaticResource Row}">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
+        <TextBlock Text="Turn the screen off when I'm away" Style="{StaticResource Label}"/>
+        <ComboBox x:Name="Away" Grid.Column="1" Margin="0,0,4,0" AutomationProperties.Name="Turn the screen off when I'm away" SelectionChanged="OnAway"/>
+      </Grid>
+      <TextBlock x:Name="AwayNote" Style="{StaticResource Note}" AutomationProperties.LiveSetting="Polite" Margin="0,-2,0,12"/>
+      <Grid Style="{StaticResource Row}">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
+        <TextBlock Text="Screen brightness" Style="{StaticResource Label}"/>
+        <DockPanel Grid.Column="1" VerticalAlignment="Center">
+          <TextBlock x:Name="BrightnessValue" DockPanel.Dock="Right" Width="24" TextAlignment="Right" VerticalAlignment="Center"/>
+          <Slider x:Name="Brightness" AutomationProperties.Name="Screen brightness" Minimum="1" Maximum="10" SmallChange="1" LargeChange="1" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="OnBrightness"/>
+        </DockPanel>
+      </Grid>
+      <Grid Style="{StaticResource Row}">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
+        <TextBlock Text="Dim the screen when idle" Style="{StaticResource Label}"/>
+        <ComboBox x:Name="Dim" Grid.Column="1" Margin="0,0,4,0" AutomationProperties.Name="Dim the screen when idle" SelectionChanged="OnDim"
+                  ToolTip="The base station does this by itself, also without BaseDeck. Dimmed, the screen still glows."/>
+      </Grid>
+      <Grid Style="{StaticResource Row}">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
+        <TextBlock Text="Home screen" Style="{StaticResource Label}"/>
+        <UniformGrid Columns="2" Grid.Column="1" VerticalAlignment="Center">
+          <RadioButton x:Name="HomeDetailed" AutomationProperties.Name="Home screen: detailed" Content="Detailed" Style="{StaticResource Seg}" GroupName="home" Checked="OnChoice"/>
+          <RadioButton x:Name="HomeSimple" AutomationProperties.Name="Home screen: simple" Content="Simple" Style="{StaticResource Seg}" GroupName="home" Checked="OnChoice"/>
+        </UniformGrid>
+      </Grid>
+
+      <Border Height="1" Background="{DynamicResource Line}" Margin="0,4,0,12"/>
+      <CheckBox x:Name="Bluetooth" Checked="OnBluetooth" Unchecked="OnBluetooth" Margin="0,0,0,10">
+        <TextBlock Text="Turn Bluetooth on together with the headset" TextWrapping="Wrap"/>
+      </CheckBox>
+      <Grid Style="{StaticResource Row}">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
+        <TextBlock Text="Game sound during a phone call" Style="{StaticResource Label}"/>
+        <UniformGrid Columns="3" Grid.Column="1" VerticalAlignment="Center">
+          <RadioButton x:Name="CallNothing" AutomationProperties.Name="Game sound during a phone call: as it is" Content="As it is" Style="{StaticResource Seg}" GroupName="call" Checked="OnChoice"/>
+          <RadioButton x:Name="CallQuieter" AutomationProperties.Name="Game sound during a phone call: quieter" Content="Quieter" Style="{StaticResource Seg}" GroupName="call" Checked="OnChoice"/>
+          <RadioButton x:Name="CallMute" AutomationProperties.Name="Game sound during a phone call: muted" Content="Muted" Style="{StaticResource Seg}" GroupName="call" Checked="OnChoice"/>
+        </UniformGrid>
+      </Grid>
+      <Grid Style="{StaticResource Row}">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
+        <TextBlock Text="Wireless mode" Style="{StaticResource Label}"/>
+        <UniformGrid Columns="2" Grid.Column="1" VerticalAlignment="Center">
+          <RadioButton x:Name="WirelessSpeed" AutomationProperties.Name="Wireless mode: speed" Content="Speed" Style="{StaticResource Seg}" GroupName="wireless" Checked="OnWireless"/>
+          <RadioButton x:Name="WirelessRange" AutomationProperties.Name="Wireless mode: range" Content="Range" ToolTip="Reaches further. The sound may arrive a little later." Style="{StaticResource Seg}" GroupName="wireless" Checked="OnWireless"/>
+        </UniformGrid>
+      </Grid>
+      <Border x:Name="WirelessAsk" Background="{DynamicResource PanelHi}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="6" Padding="12,9" Margin="0,0,4,10" Visibility="Collapsed">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+            <Button x:Name="WirelessYes" Content="Switch" Click="OnWirelessYes" Style="{StaticResource Primary}" Margin="0,0,8,0"/>
+            <Button x:Name="WirelessNo" Content="Cancel" Click="OnWirelessNo" Background="{DynamicResource Line}" IsCancel="True"/>
+          </StackPanel>
+          <TextBlock x:Name="WirelessText" AutomationProperties.LiveSetting="Assertive" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        </DockPanel>
+      </Border>
+      <TextBlock x:Name="HeadsetNote" Text="Switch the headset on to see and change these three." Style="{StaticResource Note}" Margin="0,-2,0,12"/>
+
+      <Border Height="1" Background="{DynamicResource Line}" Margin="0,4,0,12"/>
+      <Grid Style="{StaticResource Row}">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
+        <TextBlock Text="Line out plays" Style="{StaticResource Label}"/>
+        <UniformGrid Columns="2" Grid.Column="1" VerticalAlignment="Center">
+          <RadioButton x:Name="LineSpeakers" AutomationProperties.Name="Line out: speakers" Content="Speakers" ToolTip="For speakers on the desk" Style="{StaticResource Seg}" GroupName="line" Checked="OnChoice"/>
+          <RadioButton x:Name="LineStream" AutomationProperties.Name="Line out: stream mix" Content="Stream mix" ToolTip="For a second PC that streams: game sound, line in and microphone" Style="{StaticResource Seg}" GroupName="line" Checked="OnChoice"/>
+        </UniformGrid>
+      </Grid>
+      <StackPanel x:Name="MixPanel" Margin="0,0,0,4" Visibility="Collapsed">
+        <Grid Style="{StaticResource Row}" Margin="0">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
+          <TextBlock Text="Game sound" Style="{StaticResource Label}" Foreground="{DynamicResource Dim}" Margin="14,0,12,0"/>
+          <DockPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock x:Name="MixMainValue" DockPanel.Dock="Right" Width="38" TextAlignment="Right" VerticalAlignment="Center"/>
+            <Slider x:Name="MixMain" AutomationProperties.Name="Stream mix: game sound" Maximum="100" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="OnMix"/>
+          </DockPanel>
+        </Grid>
+        <Grid Style="{StaticResource Row}" Margin="0">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
+          <TextBlock Text="Line in" Style="{StaticResource Label}" Foreground="{DynamicResource Dim}" Margin="14,0,12,0"/>
+          <DockPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock x:Name="MixAuxValue" DockPanel.Dock="Right" Width="38" TextAlignment="Right" VerticalAlignment="Center"/>
+            <Slider x:Name="MixAux" AutomationProperties.Name="Stream mix: line in" Maximum="100" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="OnMix"/>
+          </DockPanel>
+        </Grid>
+        <Grid Style="{StaticResource Row}" Margin="0">
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
+          <TextBlock Text="Microphone" Style="{StaticResource Label}" Foreground="{DynamicResource Dim}" Margin="14,0,12,0"/>
+          <DockPanel Grid.Column="1" VerticalAlignment="Center">
+            <TextBlock x:Name="MixMicValue" DockPanel.Dock="Right" Width="38" TextAlignment="Right" VerticalAlignment="Center"/>
+            <Slider x:Name="MixMic" AutomationProperties.Name="Stream mix: microphone" Maximum="100" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="OnMix"/>
+          </DockPanel>
+        </Grid>
+      </StackPanel>
+      <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0"
+                 Text="The base station's own menu also has &quot;Power Saving&quot;. It turns the base station off together with the PC, but then the spare battery doesn't charge."/>
+    </StackPanel>
+  </Border>
+</UserControl>

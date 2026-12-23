@@ -1,0 +1,52 @@
+name: Problem
+description: Something doesn't work as it should
+labels: [problem]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? A picture often helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of BaseDeck
+      description: See Settings > About. Say if it is from the Microsoft Store.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Version of Windows
+      placeholder: Windows 11 25H2
+    validations:
+      required: true
+  - type: dropdown
+    id: station
+    attributes:
+      label: Base station
+      options:
+        - PC and PlayStation version
+        - Xbox version
+        - I don't know
+        - It also happens in the demo, without a headset
+    validations:
+      required: true
+  - type: dropdown
+    id: gg
+    attributes:
+      label: Is SteelSeries GG installed?
+      options:
+        - 'No'
+        - Yes, and it was running
+        - Yes, but it wasn't running
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Error log
+      description: If there is one, the end of %LOCALAPPDATA%\BaseDeck\error.log. Look through it first; it can contain folder names of your PC.
+      render: text

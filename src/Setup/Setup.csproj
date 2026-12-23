@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The download: one file that carries the whole program, unpacks it to a temporary folder and starts its installer.
+    It uses the .NET Framework that is part of Windows 10 (1903 and newer) and Windows 11, so it runs everywhere at once.
+    tools/Make-Release.ps1 builds it: -p:Payload is the packed program, with its SHA-256 beside it, -p:For is x64 or arm64.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>7.3</LangVersion>
+    <AssemblyName>BaseDeck-setup</AssemblyName>
+    <RootNamespace>BaseDeck.SetupFile</RootNamespace>
+    <AssemblyTitle>BaseDeck Setup</AssemblyTitle>
+    <Description>Installs BaseDeck for the current Windows account</Description>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\BaseDeck\Assets\BaseDeck.ico</ApplicationIcon>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <DebugType>none</DebugType>
+    <!-- A program that must be a single file: no .config beside it. -->
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <DefineConstants Condition="'$(For)' == 'arm64'">$(DefineConstants);FOR_ARM64</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\BaseDeck\Assets\BaseDeck.ico" LogicalName="icon" Visible="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Payload)' != ''">
+    <EmbeddedResource Include="$(Payload)" LogicalName="payload" Visible="false" />
+    <EmbeddedResource Include="$(Payload).sha256" LogicalName="payload.sha256" Visible="false" />
+  </ItemGroup>
+
+</Project>

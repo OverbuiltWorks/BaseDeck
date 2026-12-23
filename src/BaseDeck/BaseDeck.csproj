@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- Only for the tray icon (NotifyIcon); part of the same Desktop runtime. -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>BaseDeck</AssemblyName>
+    <RootNamespace>BaseDeck</RootNamespace>
+    <!-- Version, product and publisher are in src/Directory.Build.props. -->
+    <Description>Lightweight control app for the Arctis Nova Pro Wireless</Description>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\BaseDeck.ico</ApplicationIcon>
+    <!-- Framework-dependent single exe: tiny, uses the installed .NET Desktop Runtime. -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <DebugType>embedded</DebugType>
+    <!-- A small app that mostly sits in the tray: no background collector with its own thread and memory. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="BaseDeck.Tests" />
+    <Resource Include="Assets\BaseDeck.ico" />
+    <EmbeddedResource Include="Assets\BaseDeck.ico" LogicalName="BaseDeck.ico" />
+    <!-- Shown under Settings > About. -->
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="LICENSE" />
+    <EmbeddedResource Include="..\..\THIRD-PARTY-NOTICES.txt" LogicalName="NOTICES.1" />
+    <EmbeddedResource Include="THIRD-PARTY-NOTICES.txt" LogicalName="NOTICES.2" />
+    <!-- The weights of the microphone's noise removal; tools\Pack-NoiseModel.ps1 made it. -->
+    <EmbeddedResource Include="Sound\noise-model.bin" LogicalName="noise-model.bin" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Avoid WPF/WinForms name clashes (Application, Button, Color…). -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+</Project>

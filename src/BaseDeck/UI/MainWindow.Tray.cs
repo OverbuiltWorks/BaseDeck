@@ -1,0 +1,127 @@
+using BaseDeck.Device;
+using Forms = System.Windows.Forms;
+
+namespace BaseDeck.UI;
+
+// The tray icon: what it says when pointed at, its menu, and low-battery messages.
+public partial class MainWindow
+{
+    private readonly BatteryAlert _batteryAlert = new();
+    private bool _flyoutWasOpen;
+
+    private void CreateTray()
+    {
+        _tray = new Forms.NotifyIcon { Icon = TrayIcon.Create(), Text = "BaseDeck", Visible = true };
+        var menu = new Forms.ContextMenuStrip();
+        menu.Opening += (_, e) => { FillTrayMenu(menu.Items); e.Cancel = false; };
+        FillTrayMenu(menu.Items);
+        _tray.ContextMenuStrip = menu;
+        // Pressing the icon takes the focus from the pop-up, which hides it: then the click means "close", not "open again".
+        _tray.MouseDown += (_, _) => _flyoutWasOpen = _flyout is { } f && (f.IsVisible || f.JustHidden);
+        _tray.MouseClick += (_, a) => { if (a.Button == Forms.MouseButtons.Left && !_flyoutWasOpen) ShowFlyout(); };
+        _tray.MouseDoubleClick += (_, a) => { if (a.Button == Forms.MouseButtons.Left) ShowFromTray(); };
+        ShowTrayText();
+    }
+
+    /// <summary>The menu does with a right-click, or from the keyboard, what is needed most without opening anything.</summary>
+    internal void FillTrayMenu(Forms.ToolStripItemCollection items)
+    {
+        foreach (var old in items.Cast<Forms.ToolStripItem>().ToList()) { items.Remove(old); old.Dispose(); }
+        Forms.ToolStripMenuItem Add(string text, bool on, bool enabled, Action click)
+        {
+            var i = new Forms.ToolStripMenuItem(text.Replace("&", "&&")) { Checked = on, Enabled = enabled };
+            i.Click += (_, _) => click();
+            items.Add(i);
+            return i;
+        }
+
+        var open = Add("Open BaseDeck", false, true, ShowFromTray);
+        open.Font = new System.Drawing.Font(open.Font, System.Drawing.FontStyle.Bold);
+        items.Add(new Forms.ToolStripSeparator());
+
+        if (_shownModel != null)
+        {
+            if (AddVoice()) items.Add(new Forms.ToolStripSeparator());
+            AddExit();
+            return;
+        }
+        bool station = _dev is { ReadOnlyReason: null } && _hs.Station;
+        bool live = station && _headsetOn;
+        Add("Mute sound", _bridge?.IsMuted == true, station && _bridge != null, () => _bridge?.ToggleMute());
+        AddVoice();
+        items.Add(new Forms.ToolStripSeparator());
+        foreach (var (mode, name) in new[] { (NoiseMode.Off, "Noise control off"), (NoiseMode.Transparency, "Transparency"), (NoiseMode.Anc, "Noise cancelling") })
+            Add(name, live && _hs.Noise == mode, live, () => NoiseButton(mode).IsChecked = true);
+
+        var favourites = _presets.Where(p => p.IsFavorite).Take(12).ToList();
+        if (favourites.Count > 0) items.Add(new Forms.ToolStripSeparator());
+        foreach (var p in favourites) Add(p.Name, _soundSlot == StationProtocol.CustomSlot && _current == p, station && !_blindTest, () => Play(p));
+
+        if (_games.Active is { } game)
+        {
+            items.Add(new Forms.ToolStripSeparator());
+            Add($"Profile for {ShortName(game)}", !_games.Paused, true, () => PauseGame(!_games.Paused));
+        }
+
+        items.Add(new Forms.ToolStripSeparator());
+        AddExit();
+
+        bool AddVoice()
+        {
+            if (_settings.Voice is not { Used: true } voice) return false;
+            Add("Voice processing for other programs", voice.On, true, ToggleVoice);
+            return true;
+        }
+        void AddExit() => Add(_settings.Voice.On ? "Exit (others stop hearing you)" : "Exit", false, true, () => (System.Windows.Application.Current as App)?.Quit());
+    }
+
+    internal string TrayText()
+    {
+        if (_shownModel is { } model) return ModelTrayText(model) + VoiceTrayText();
+        if (_dev == null || !_hs.Station) return "BaseDeck\nBase station not connected" + VoiceTrayText();
+        string battery = _headsetOn ? $"Headset {_hs.Battery}%{(_hs.Charging == true ? ", charging" : "")}" : "Headset is off";
+        if (_hs is { SpareKnown: true, Spare: int spare }) battery += $" · spare {spare}%";
+        string volume = _bridge is { Known: true } b ? b.IsMuted ? "\nMuted" : $"\nVolume {b.Percent}%" : "";
+        string mic = _headsetOn && MicIsMuted ? volume.Length > 0 ? " · mic muted" : "\nMic muted" : "";
+        string game = _games.Playing is { } g ? $"\nProfile: {ShortName(g)}" : "";
+        string mix = _mix != 0 ? "\n" + MixText : "";
+        return $"BaseDeck\n{battery}{volume}{mic}{mix}{game}{VoiceTrayText()}";
+    }
+
+    private void ShowTrayText()
+    {
+        if (_tray == null) return;
+        var text = TrayText();
+        if (text.Length > 127) text = text[..126] + "…"; // Windows' limit; longer ones throw
+        if (_tray.Text != text) _tray.Text = text;
+        ShowTrayBattery();
+    }
+
+    private int? _trayBattery;
+
+    /// <summary>The headsets that are only read have nothing else to show than their battery, so the icon does too.</summary>
+    private void ShowTrayBattery()
+    {
+        int? now = _shownModel != null && _headsetOn ? _hs.Battery : null;
+        if (_tray == null || now == _trayBattery) return;
+        _trayBattery = now;
+        var old = _tray.Icon;
+        _tray.Icon = TrayIcon.Create(now);
+        old?.Dispose();
+    }
+
+    private void CheckLowBattery(int battery, int? spare, bool online, bool charging, string? amount = null, bool swappable = true)
+    {
+        var text = _batteryAlert.Check(battery, spare, online, charging, amount, swappable);
+        if (text != null && _settings.LowBatteryAlert) Warn("Headset battery is low", text);
+    }
+
+    /// <summary>A message from Windows. While a game fills the screen Windows keeps that back, so the volume pop-up says it too.</summary>
+    private void Warn(string title, string text)
+    {
+        _tray?.ShowBalloonTip(8000, title, text, Forms.ToolTipIcon.Warning);
+        if (_services.FullScreen()) PopUp(title, text);
+    }
+    /// <summary>Replaced in tests, which show nothing on the screen.</summary>
+    internal Action<string, string> PopUp;
+}

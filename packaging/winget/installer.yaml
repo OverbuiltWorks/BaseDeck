@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+PackageIdentifier: {{ID}}
+PackageVersion: {{VERSION}}
+Platform:
+- Windows.Desktop
+MinimumOSVersion: 10.0.18362.0
+InstallerType: exe
+Scope: user
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+InstallerSwitches:
+  Silent: --quiet
+  SilentWithProgress: --quiet
+ExpectedReturnCodes:
+- InstallerReturnCode: 2
+  ReturnResponse: cancelledByUser
+UpgradeBehavior: install
+ProductCode: BaseDeck
+ReleaseDate: {{DATE}}
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/OWNER/REPO/releases/download/v{{VERSION}}/BaseDeck-{{VERSION}}-setup.exe
+  InstallerSha256: {{X64}}
+ManifestType: installer
+ManifestVersion: 1.28.0

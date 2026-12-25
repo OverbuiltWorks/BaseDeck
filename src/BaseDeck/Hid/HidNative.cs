@@ -14,6 +14,23 @@ internal static partial class HidNative
     public const uint OPEN_EXISTING = 3;
     public const uint FILE_FLAG_OVERLAPPED = 0x40000000;
     public const int HIDP_STATUS_SUCCESS = 0x00110000;
+    public const int ERROR_IO_PENDING = 997;
+    public const int ERROR_OPERATION_ABORTED = 995;
+    public const uint IOCTL_HID_SET_FEATURE = 0x000B0191;
+    public const uint IOCTL_HID_GET_FEATURE = 0x000B0192;
+    public const uint IOCTL_HID_GET_COLLECTION_DESCRIPTOR = 0x000B0193;
+    public const uint IOCTL_HID_GET_COLLECTION_INFORMATION = 0x000B01A8;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct HID_COLLECTION_INFORMATION
+    {
+        public uint DescriptorSize;
+        public byte Polled;
+        public byte Reserved1;
+        public ushort VendorID;
+        public ushort ProductID;
+        public ushort VersionNumber;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct SP_DEVICE_INTERFACE_DATA
@@ -62,7 +79,6 @@ internal static partial class HidNative
     [return: MarshalAs(UnmanagedType.U1)]
     public static extern bool HidD_GetAttributes(SafeFileHandle device, ref HIDD_ATTRIBUTES attributes);
 
-    // There is deliberately no HidD_SetFeature: nothing in this app writes feature reports.
     [DllImport("hid.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.U1)]
     public static extern bool HidD_GetFeature(SafeFileHandle device, [In, Out] byte[] report, int length);
@@ -99,4 +115,16 @@ internal static partial class HidNative
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern SafeFileHandle CreateFileW(string fileName, uint desiredAccess, uint shareMode, IntPtr securityAttributes, uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DeviceIoControl(SafeFileHandle hDevice, uint dwIoControlCode, IntPtr lpInBuffer, int nInBufferSize, IntPtr lpOutBuffer, int nOutBufferSize, out int lpBytesReturned, IntPtr lpOverlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetOverlappedResult(SafeFileHandle hFile, IntPtr lpOverlapped, out int lpNumberOfBytesTransferred, [MarshalAs(UnmanagedType.Bool)] bool bWait);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool CancelIoEx(SafeFileHandle hFile, IntPtr lpOverlapped);
 }

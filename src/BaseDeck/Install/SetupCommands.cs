@@ -172,6 +172,7 @@ internal static class SetupCommands
         if (AppEnv.Demo || !File.Exists(journal)) return [];
         // On another thread: Windows' volume mixer doesn't work with this one.
         var work = Task.Run(() => { using var windows = new Audio.WindowsMixSystem(); return Audio.MixCore.PutBackWhatIsLeft(windows, journal); });
+        _ = work.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
         try { if (work.Wait(5000)) return work.Result; App.Log("Windows' volume mixer didn't answer."); }
         catch (AggregateException e) { App.Log(e); }
         return [];
@@ -218,13 +219,37 @@ internal static class SetupCommands
         }
     }
 
+    private const string DeleteTargetEnv = "BASEDECK_DELETE_DIR";
+    private static readonly string DeleteScriptEncoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(
+        "$p = $env:" + DeleteTargetEnv + "; " +
+        "if ([string]::IsNullOrWhiteSpace($p)) { exit }; " +
+        "for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath $p -PathType Container); $i++) { " +
+        "Start-Sleep -Milliseconds 500; " +
+        "Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }"));
+
+    internal static ProcessStartInfo DeleteAfterExitStartInfo(string folder)
+    {
+        var ps = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            WorkingDirectory = Path.GetTempPath(),
+        };
+        ps.ArgumentList.Add("-NoProfile");
+        ps.ArgumentList.Add("-NonInteractive");
+        ps.ArgumentList.Add("-WindowStyle");
+        ps.ArgumentList.Add("Hidden");
+        ps.ArgumentList.Add("-EncodedCommand");
+        ps.ArgumentList.Add(DeleteScriptEncoded);
+        // Passed through the process environment block rather than any shell command line so %, &, ", ', $, and spaces are never parsed.
+        ps.Environment[DeleteTargetEnv] = folder;
+        return ps;
+    }
+
     /// <summary>This program can't delete itself while it runs.</summary>
     internal static void DeleteAfterExit(string folder)
     {
         if (!Directory.Exists(folder)) return;
-        var cmd = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe")) { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() };
-        // Up to ten tries, a second or so apart; the folder name is ours and has no special characters except in the user's own path.
-        cmd.Arguments = $"/d /v:off /c for /l %i in (1,1,10) do if exist \"{folder}\" (\"{Path.Combine(Environment.SystemDirectory, "ping.exe")}\" -n 2 127.0.0.1 >nul & rd /s /q \"{folder}\" 2>nul)";
-        Process.Start(cmd)?.Dispose();
+        Process.Start(DeleteAfterExitStartInfo(folder))?.Dispose();
     }
 }

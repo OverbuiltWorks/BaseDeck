@@ -22,6 +22,8 @@ public interface IHidChannel : IDisposable
     Task<byte[]> ReadAsync(CancellationToken ct);
     /// <summary>Read a feature report (report id at index 0), or null when the device doesn't give it.</summary>
     Task<byte[]?> GetFeatureAsync(byte reportId) => Task.FromResult<byte[]?>(null);
+    /// <summary>Read a feature report with cancellation support.</summary>
+    Task<byte[]?> GetFeatureAsync(byte reportId, CancellationToken ct) => GetFeatureAsync(reportId);
 }
 
 /// <summary>Minimal Win32 HID access: enumerate, open, write output reports, read input reports.</summary>
@@ -122,23 +124,25 @@ public sealed class HidDevice : IHidChannel
         await _stream.WriteAsync(buf, timeout.Token).ConfigureAwait(false);
     }
 
+    private static readonly TimeSpan FeatureTimeout = TimeSpan.FromSeconds(1);
+
     /// <summary>
     /// Send a feature report, after asking the handle it goes through that this is still the device that was opened.
     /// Refused: IOException. No answer within a second: TimeoutException, and no point in trying again.
     /// </summary>
     public async Task SetFeatureAsync(byte[] report, CancellationToken ct)
     {
-        // Windows' call only comes back when it is done, and has no time limit of its own. It needs a handle that isn't
-        // overlapped: on the one used for reading, an input report arriving meanwhile would end the wait too early, with
-        // the report still on its way and its memory already free for something else.
-        var send = Task.Run(() =>
-        {
-            using var h = CreateFileW(Info.Path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
-            if (h.IsInvalid) throw new IOException($"Windows couldn't open the device for the report (error {Marshal.GetLastWin32Error()}).");
-            if (report.Length != Info.FeatureLength || Describe(h, Info.Path) != Info) throw new IOException("This isn't the device that was opened.");
-            if (!HidD_SetFeature(h, report, report.Length)) throw new IOException($"Windows couldn't send the report (error {Marshal.GetLastWin32Error()}).");
-        }, ct);
-        await send.WaitAsync(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        if (report.Length != Info.FeatureLength) throw new IOException("This isn't the device that was opened.");
+        // A dedicated overlapped handle lets DeviceIoControl cancel cleanly via CancelIoEx on timeout or unplug,
+        // without blocking a ThreadPool thread or colliding with pending input reads on _handle.
+        using var h = CreateFileW(Info.Path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, IntPtr.Zero);
+        if (h.IsInvalid) throw new IOException($"Windows couldn't open the device for the report (error {Marshal.GetLastWin32Error()}).");
+        var deadline = Environment.TickCount64 + (long)FeatureTimeout.TotalMilliseconds;
+        var current = await DescribeOverlappedAsync(h, Info.Path, Remaining(deadline), ct).ConfigureAwait(false);
+        if (current != Info) throw new IOException("This isn't the device that was opened.");
+        int err = await DeviceIoControlAsync(h, IOCTL_HID_SET_FEATURE, inBuffer: report, outBuffer: null, Remaining(deadline), ct).ConfigureAwait(false);
+        if (err != 0) throw new IOException($"Windows couldn't send the report (error {err}).");
     }
 
     /// <summary>Read one input report (report id at index 0).</summary>
@@ -149,20 +153,168 @@ public sealed class HidDevice : IHidChannel
         return n == buf.Length ? buf : buf[..n];
     }
 
+    public Task<byte[]?> GetFeatureAsync(byte reportId) => GetFeatureAsync(reportId, CancellationToken.None);
+
     /// <summary>
-    /// On a handle of its own: this call can't be cancelled, and Windows would make it wait for the pending read on the other one.
+    /// On a dedicated overlapped handle so a hung USB transfer cancels cleanly via CancelIoEx instead of wedging a thread or colliding with pending reads.
     /// </summary>
-    public async Task<byte[]?> GetFeatureAsync(byte reportId)
+    public async Task<byte[]?> GetFeatureAsync(byte reportId, CancellationToken ct)
     {
         if (Info.FeatureLength < 2) return null;
-        var call = Task.Run(() =>
+        ct.ThrowIfCancellationRequested();
+        using var h = CreateFileW(Info.Path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, IntPtr.Zero);
+        if (h.IsInvalid) return null;
+        var buf = new byte[Info.FeatureLength];
+        buf[0] = reportId;
+        try
         {
-            using var h = CreateFileW(Info.Path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
-            var buf = new byte[Info.FeatureLength];
-            buf[0] = reportId;
-            return !h.IsInvalid && HidD_GetFeature(h, buf, buf.Length) ? buf : null;
-        });
-        return await Task.WhenAny(call, Task.Delay(1000)).ConfigureAwait(false) == call ? await call.ConfigureAwait(false) : null;
+            int err = await DeviceIoControlAsync(h, IOCTL_HID_GET_FEATURE, inBuffer: null, outBuffer: buf, FeatureTimeout, ct).ConfigureAwait(false);
+            return err == 0 ? buf : null;
+        }
+        catch (TimeoutException) { return null; }
+    }
+
+    private static TimeSpan Remaining(long deadlineTick)
+    {
+        long left = deadlineTick - Environment.TickCount64;
+        if (left <= 0) throw new TimeoutException("The device didn't answer in time.");
+        return TimeSpan.FromMilliseconds(left);
+    }
+
+    private static async Task<HidDeviceInfo?> DescribeOverlappedAsync(SafeFileHandle h, string path, TimeSpan timeout, CancellationToken ct)
+    {
+        var infoBuf = new byte[Marshal.SizeOf<HID_COLLECTION_INFORMATION>()];
+        var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
+        int err = await DeviceIoControlAsync(h, IOCTL_HID_GET_COLLECTION_INFORMATION, null, infoBuf, Remaining(deadline), ct).ConfigureAwait(false);
+        if (err != 0) return null;
+        var col = MemoryMarshal.Read<HID_COLLECTION_INFORMATION>(infoBuf);
+        if (col.DescriptorSize == 0 || col.DescriptorSize > 1 << 20) return null;
+        var descBuf = new byte[col.DescriptorSize];
+        err = await DeviceIoControlAsync(h, IOCTL_HID_GET_COLLECTION_DESCRIPTOR, null, descBuf, Remaining(deadline), ct).ConfigureAwait(false);
+        if (err != 0) return null;
+        var pin = GCHandle.Alloc(descBuf, GCHandleType.Pinned);
+        try
+        {
+            if (HidP_GetCaps(pin.AddrOfPinnedObject(), out var caps) != HIDP_STATUS_SUCCESS) return null;
+            return new HidDeviceInfo(path, col.VendorID, col.ProductID, caps.UsagePage, caps.Usage,
+                caps.InputReportByteLength, caps.OutputReportByteLength, caps.FeatureReportByteLength, col.VersionNumber);
+        }
+        finally { pin.Free(); }
+    }
+
+    private static Task<int> DeviceIoControlAsync(SafeFileHandle h, uint ioctl, byte[]? inBuffer, byte[]? outBuffer, TimeSpan timeout, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var evt = new ManualResetEvent(false);
+        var inPin = inBuffer != null ? GCHandle.Alloc(inBuffer, GCHandleType.Pinned) : default;
+        var outPin = outBuffer != null ? GCHandle.Alloc(outBuffer, GCHandleType.Pinned) : default;
+        int ovSize = Marshal.SizeOf<NativeOverlapped>();
+        var ovPtr = Marshal.AllocHGlobal(ovSize);
+        bool addedRef = false;
+        try
+        {
+            unsafe { new Span<byte>((void*)ovPtr, ovSize).Clear(); }
+            Marshal.StructureToPtr(new NativeOverlapped { EventHandle = evt.SafeWaitHandle.DangerousGetHandle() }, ovPtr, false);
+            h.DangerousAddRef(ref addedRef);
+        }
+        catch
+        {
+            if (addedRef) h.DangerousRelease();
+            Marshal.FreeHGlobal(ovPtr);
+            if (inPin.IsAllocated) inPin.Free();
+            if (outPin.IsAllocated) outPin.Free();
+            evt.Dispose();
+            throw;
+        }
+
+        void Release()
+        {
+            if (addedRef) { addedRef = false; h.DangerousRelease(); }
+            Marshal.FreeHGlobal(ovPtr);
+            if (inPin.IsAllocated) inPin.Free();
+            if (outPin.IsAllocated) outPin.Free();
+        }
+
+        return RunOverlappedAsync(
+            start: () =>
+            {
+                IntPtr inPtr = inPin.IsAllocated ? inPin.AddrOfPinnedObject() : IntPtr.Zero;
+                IntPtr outPtr = outPin.IsAllocated ? outPin.AddrOfPinnedObject() : IntPtr.Zero;
+                bool ok = DeviceIoControl(h, ioctl, inPtr, inBuffer?.Length ?? 0, outPtr, outBuffer?.Length ?? 0, out _, ovPtr);
+                return ok ? (true, 0) : (false, Marshal.GetLastWin32Error());
+            },
+            cancel: () => CancelIoEx(h, ovPtr),
+            getResult: () => GetOverlappedResult(h, ovPtr, out _, bWait: false) ? (true, 0) : (false, Marshal.GetLastWin32Error()),
+            release: Release,
+            evt: evt,
+            timeout: timeout,
+            ct: ct);
+    }
+
+    /// <summary>
+    /// Drives a single Win32 overlapped operation asynchronously with timeout, cancellation, CancelIoEx, and
+    /// completion-gated resource cleanup so pinned buffers, OVERLAPPED memory, and handles stay valid until the kernel finishes.
+    /// </summary>
+    internal static async Task<int> RunOverlappedAsync(
+        Func<(bool Completed, int Error)> start,
+        Action cancel,
+        Func<(bool Ok, int Error)> getResult,
+        Action release,
+        ManualResetEvent evt,
+        TimeSpan timeout,
+        CancellationToken ct)
+    {
+        var (completedSync, startErr) = start();
+        if (completedSync || startErr != ERROR_IO_PENDING)
+        {
+            try { release(); }
+            finally { evt.Dispose(); }
+            return completedSync ? 0 : startErr;
+        }
+
+        var tcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new object();
+        bool done = false;
+        bool canceled = false;
+        RegisteredWaitHandle? waitReg = null;
+
+        lock (gate)
+        {
+            waitReg = ThreadPool.RegisterWaitForSingleObject(evt, (_, _) =>
+            {
+                int result;
+                RegisteredWaitHandle? reg;
+                lock (gate)
+                {
+                    if (done) return;
+                    done = true;
+                    var (ok, ioErr) = getResult();
+                    result = ok ? 0 : ioErr;
+                    reg = waitReg;
+                    waitReg = null;
+                    release();
+                }
+                reg?.Unregister(null);
+                evt.Dispose();
+                tcs.TrySetResult(result);
+            }, null, Timeout.Infinite, executeOnlyOnce: true);
+        }
+
+        void Abort(bool fromToken)
+        {
+            lock (gate)
+            {
+                if (done || canceled) return;
+                canceled = true;
+                cancel();
+            }
+            if (fromToken) tcs.TrySetCanceled(ct);
+            else tcs.TrySetException(new TimeoutException("The device didn't answer in time."));
+        }
+
+        using var timer = new Timer(_ => Abort(fromToken: false), null, timeout, Timeout.InfiniteTimeSpan);
+        using var ctReg = ct.Register(() => Abort(fromToken: true));
+        return await tcs.Task.ConfigureAwait(false);
     }
 
     public void Dispose()

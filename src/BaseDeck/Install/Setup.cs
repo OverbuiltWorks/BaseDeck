@@ -239,10 +239,9 @@ internal static class Setup
     /// </summary>
     public static List<string> Uninstall(SetupPlaces from, string trash, bool deleteData)
     {
-        // What is most likely to fail comes first: until the program's files are gone, uninstalling can be tried again.
-        if (deleteData && Directory.Exists(from.Data)) Directory.Delete(from.Data, true);
         RemoveLeftovers(from);
         var moved = new List<(string From, string To)>();
+        string? dataTrash = null;
         try
         {
             if (Directory.Exists(from.Target + OldSuffix)) BringBack(from.Target + OldSuffix, from); // of an update that wasn't finished
@@ -254,12 +253,25 @@ internal static class Setup
                 Patiently(() => File.Move(path, to));
                 moved.Add((path, to));
             }
+            if (deleteData && Directory.Exists(from.Data))
+            {
+                string staged = Path.TrimEndingDirectorySeparator(from.Data) + $".removed-{Guid.NewGuid():N}";
+                Patiently(() => Directory.Move(from.Data, staged));
+                dataTrash = staged;
+            }
         }
         catch
         {
+            if (dataTrash != null && Directory.Exists(dataTrash) && !Directory.Exists(from.Data))
+                try { Directory.Move(dataTrash, from.Data); } catch { }
             foreach (var (path, to) in moved) File.Move(to, path);
             if (Directory.Exists(trash)) RemoveEmptyFolders(trash);
             throw;
+        }
+        if (dataTrash != null)
+        {
+            try { RemoveFolder(dataTrash); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
         }
 
         var r = from.Registry;

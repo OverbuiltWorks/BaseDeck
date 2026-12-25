@@ -199,6 +199,66 @@ internal static class InstallTests
         Check.True(!Directory.Exists(r.Places.Target) && !Directory.Exists(r.Places.Data), "gone");
     }
 
+    [Test] static void FailedUninstallDoesNotWipeUserData()
+    {
+        using var r = new Rig();
+        r.Unpack("1", "a.dll", "b.dll");
+        Setup.Install(r.Download, r.Places, "1");
+        string preset = Path.Combine(r.Places.Data, "my-presets", "Mine.json");
+        string settings = Path.Combine(r.Places.Data, "settings.json");
+        Rig.Write(settings, """{"VolumeBridge":false}""");
+
+        using (File.Open(r.In("b.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
+            Check.Throws<IOException>(() => Setup.Uninstall(r.Places, r.Trash, deleteData: true), "locked program file");
+
+        Check.True(File.Exists(preset) && File.Exists(settings), "user presets and settings survived failed uninstall");
+        Check.True(File.Exists(r.Places.Exe) && File.Exists(r.In("a.dll")) && File.Exists(r.Places.Shortcut), "program files rolled back");
+        Check.True(r.Registry.Get(Setup.UninstallKey, "UninstallString") != null, "registry kept");
+
+        using (File.Open(preset, FileMode.Open, FileAccess.Read, FileShare.None))
+            Check.Throws<IOException>(() => Setup.Uninstall(r.Places, r.Trash, deleteData: true), "locked data file");
+
+        Check.True(File.Exists(preset) && File.Exists(settings), "user data untouched when locked");
+        Check.True(File.Exists(r.Places.Exe) && File.Exists(r.In("a.dll")) && File.Exists(r.In("b.dll")), "program files rolled back when data move fails");
+
+        Setup.Uninstall(r.Places, r.Trash, deleteData: true);
+        Check.True(!Directory.Exists(r.Places.Target) && !Directory.Exists(r.Places.Data), "both removed once free");
+        Check.Equal(0, Directory.GetDirectories(r.Root, "Data.removed-*").Length, "no staged data folder left behind");
+    }
+
+    [Test] static async Task DeleteAfterExitHandlesHostilePathsWithoutShellInterpolation()
+    {
+        foreach (var synthetic in new[] { @"C:\Temp\a & calc", @"C:\Temp\%TEMP%\dir", @"C:\Temp\a"" & calc & ""b", @"C:\Temp\$(calc) ; echo hi" })
+        {
+            var psi = SetupCommands.DeleteAfterExitStartInfo(synthetic);
+            Check.True(!psi.FileName.EndsWith("cmd.exe", StringComparison.OrdinalIgnoreCase), "never invokes cmd.exe");
+            Check.Equal("", psi.Arguments, "never uses raw command string");
+            Check.True(psi.ArgumentList.All(a => !a.Contains(synthetic, StringComparison.Ordinal)), "path never interpolated into argv");
+            Check.Equal(synthetic, psi.Environment["BASEDECK_DELETE_DIR"], "passed verbatim via environment");
+        }
+
+        using var r = new Rig();
+        string marker = Path.Combine(r.Root, "pwned.txt");
+        string keep = Path.Combine(r.Root, "keep.txt");
+        Rig.Write(keep, "safe");
+        string[] hostileNames =
+        [
+            "dir & calc",
+            "x %TEMP% y",
+            "$(New-Item pwned) ; calc",
+            "quoted 'name' [1] (x)",
+        ];
+        var folders = hostileNames.Select(n => Path.Combine(r.Root, n, "BaseDeck.removed-1")).ToArray();
+        foreach (var f in folders)
+        {
+            Rig.Write(Path.Combine(f, "BaseDeck.dll"), "1");
+            SetupCommands.DeleteAfterExit(f);
+        }
+        await Check.Eventually(() => folders.All(f => !Directory.Exists(f)), "all hostile folders deleted", 10000);
+        Check.True(File.Exists(keep), "sibling untouched");
+        Check.True(!File.Exists(marker), "no command execution side effect");
+    }
+
     [Test] static void AnInterruptedUpdateLosesNothing()
     {
         using var r = new Rig();

@@ -271,4 +271,98 @@ internal static class DeviceTests
         Check.True(!NovaProDevice.SameInterface(a, a.Replace("22fc1fe5", "11aa22bb")), "another station");
         Check.True(!NovaProDevice.SameInterface(a, "nonsense"), "nonsense");
     }
+
+    [Test] static async Task OverlappedFeatureIoCancelsAndReleasesWithoutUnobservedExceptions()
+    {
+        var unobserved = new List<Exception>();
+        void OnUnobserved(object? s, UnobservedTaskExceptionEventArgs e) { lock (unobserved) unobserved.Add(e.Exception); e.SetObserved(); }
+        TaskScheduler.UnobservedTaskException += OnUnobserved;
+        try
+        {
+            // 1. Timeout: cancels pending I/O via CancelIoEx, waits for kernel event before releasing resources.
+            int cancelCount = 0, releaseCount = 0, resultCount = 0;
+            var evt = new ManualResetEvent(false);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await Check.ThrowsAsync<TimeoutException>(() => BaseDeck.Hid.HidDevice.RunOverlappedAsync(
+                start: () => (false, BaseDeck.Hid.HidNative.ERROR_IO_PENDING),
+                cancel: () => Interlocked.Increment(ref cancelCount),
+                getResult: () => { Interlocked.Increment(ref resultCount); return (false, BaseDeck.Hid.HidNative.ERROR_OPERATION_ABORTED); },
+                release: () => Interlocked.Increment(ref releaseCount),
+                evt: evt,
+                timeout: TimeSpan.FromMilliseconds(60),
+                ct: CancellationToken.None), "timed out");
+            Check.True(clock.ElapsedMilliseconds < 1500, $"timed out promptly: {clock.ElapsedMilliseconds} ms");
+            Check.Equal(1, cancelCount, "CancelIoEx called once");
+            Check.Equal(0, releaseCount, "resources kept alive until kernel signals event");
+            evt.Set();
+            await Check.Eventually(() => Volatile.Read(ref releaseCount) == 1 && Volatile.Read(ref resultCount) == 1, "cleaned up once kernel completes abort", 3000);
+
+            // 2. CancellationToken: cancels pending I/O immediately and cleans up when kernel completes.
+            int cancelCount2 = 0, releaseCount2 = 0;
+            var evt2 = new ManualResetEvent(false);
+            using var cts = new CancellationTokenSource(50);
+            await Check.ThrowsAsync<OperationCanceledException>(() => BaseDeck.Hid.HidDevice.RunOverlappedAsync(
+                start: () => (false, BaseDeck.Hid.HidNative.ERROR_IO_PENDING),
+                cancel: () => Interlocked.Increment(ref cancelCount2),
+                getResult: () => (false, BaseDeck.Hid.HidNative.ERROR_OPERATION_ABORTED),
+                release: () => Interlocked.Increment(ref releaseCount2),
+                evt: evt2,
+                timeout: TimeSpan.FromSeconds(5),
+                ct: cts.Token), "cancelled");
+            Check.Equal(1, cancelCount2, "CancelIoEx called on token cancel");
+            evt2.Set();
+            await Check.Eventually(() => Volatile.Read(ref releaseCount2) == 1, "released after cancel completion", 3000);
+
+            // 3. Synchronous completion and immediate error release immediately.
+            int syncReleases = 0;
+            Check.Equal(0, await BaseDeck.Hid.HidDevice.RunOverlappedAsync(
+                () => (true, 0), () => throw new Exception("no cancel"), () => (true, 0),
+                () => syncReleases++, new ManualResetEvent(false), TimeSpan.FromSeconds(1), CancellationToken.None));
+            Check.Equal(1167, await BaseDeck.Hid.HidDevice.RunOverlappedAsync(
+                () => (false, 1167), () => throw new Exception("no cancel"), () => (false, 0),
+                () => syncReleases++, new ManualResetEvent(false), TimeSpan.FromSeconds(1), CancellationToken.None));
+            Check.Equal(2, syncReleases, "sync paths released immediately");
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            lock (unobserved) Check.Equal(0, unobserved.Count, "no unobserved task exceptions");
+        }
+        finally { TaskScheduler.UnobservedTaskException -= OnUnobserved; }
+    }
+
+    private sealed class TimeoutFeatureChannel(SimulatedStation sim, Func<int, Task> onFeature) : BaseDeck.Hid.IHidChannel
+    {
+        private readonly BaseDeck.Hid.IHidChannel _inner = sim.OpenCmdForTest();
+        private int _calls;
+        public BaseDeck.Hid.HidDeviceInfo Info => _inner.Info;
+        public int FeatureCalls => Volatile.Read(ref _calls);
+        public Task WriteAsync(byte[] report, CancellationToken ct) => _inner.WriteAsync(report, ct);
+        public Task<byte[]> ReadAsync(CancellationToken ct) => _inner.ReadAsync(ct);
+        public Task SetFeatureAsync(byte[] report, CancellationToken ct) => onFeature(Interlocked.Increment(ref _calls));
+        public void Dispose() => _inner.Dispose();
+    }
+
+    [Test] static async Task BlackScreenDoesNotRetryOnTimeoutOrUnplug()
+    {
+        var sim = new SimulatedStation();
+        var ch = new TimeoutFeatureChannel(sim, _ => Task.FromException(new TimeoutException("stalled")));
+        using var d = new NovaProDevice(ch, null);
+        await d.ReadStateAsync();
+        await Check.ThrowsAsync<TimeoutException>(d.BlackScreenAsync, "timeout propagated without retry");
+        Check.Equal(1, ch.FeatureCalls, "only one attempt on timeout");
+        Check.True(await d.ReadStationAsync() != null, "_io released and device still queryable");
+
+        var sim2 = new SimulatedStation();
+        TimeoutFeatureChannel? ch2 = null;
+        ch2 = new TimeoutFeatureChannel(sim2, _ =>
+        {
+            sim2.Unplug();
+            return Task.Delay(50).ContinueWith(_ => Task.FromException(new System.IO.IOException("unplugged"))).Unwrap();
+        });
+        using var d2 = new NovaProDevice(ch2, null);
+        await d2.ReadStateAsync();
+        await Check.ThrowsAsync<System.IO.IOException>(d2.BlackScreenAsync, "unplug stops retries");
+        Check.Equal(1, ch2.FeatureCalls, "no retries after disconnect");
+    }
 }

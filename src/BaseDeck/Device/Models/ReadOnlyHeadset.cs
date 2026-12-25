@@ -217,7 +217,7 @@ internal sealed class ReadOnlyHeadset : IDisposable
                 if (q.Feature)
                 {
                     await Task.Delay(PaceMs, _cts.Token).ConfigureAwait(false);
-                    var f = await _cmd!.GetFeatureAsync(Model.Family.Report).ConfigureAwait(false);
+                    var f = await _cmd!.GetFeatureAsync(Model.Family.Report, _cts.Token).ConfigureAwait(false);
                     // The reply may start with the question or with the report id. In that order: the first EQ band can look like the question too.
                     if (f != null && (q.Answers(f) ? f : f.Length > 1 && q.Answers(f.AsSpan(1)) ? f[1..] : null) is { } d && Take(q, d, out _)) return true;
                 }

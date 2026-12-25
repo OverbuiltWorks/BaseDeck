@@ -53,6 +53,7 @@ internal sealed class SimulatedStation
     }
 
     public NovaProDevice Open() => new(_cmd.Reopen(), _events.Reopen());
+    internal IHidChannel OpenCmdForTest() => _cmd.Reopen();
 
     /// <summary>The USB cable is pulled: reads end, writes fail.</summary>
     public void Unplug() { _cmd.Close(); _events.Close(); }

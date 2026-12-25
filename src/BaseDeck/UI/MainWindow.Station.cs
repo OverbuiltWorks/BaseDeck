@@ -250,7 +250,9 @@ public partial class MainWindow
         try
         {
             if (dark) ScreenCare.NoteDark();
-            if (!Task.Run(dark ? dev.BlackScreenAsync : dev.GiveScreenBackAsync).Wait(1000)) App.Log("The base station's screen didn't answer in time.");
+            var work = Task.Run(dark ? dev.BlackScreenAsync : dev.GiveScreenBackAsync);
+            _ = work.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            if (!work.Wait(1000)) App.Log("The base station's screen didn't answer in time.");
             else if (!dark) ScreenCare.NoteBack();
         }
         catch (AggregateException e) { LogUnlessGone(e.GetBaseException()); }

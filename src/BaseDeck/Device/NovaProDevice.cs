@@ -438,10 +438,11 @@ public sealed class NovaProDevice : IDisposable
     {
         for (int attempt = 1; ; attempt++)
         {
+            if (Volatile.Read(ref _disconnected) != 0) throw new System.IO.IOException("The base station is disconnected.");
             if (!StationProtocol.IsAllowedFeature(_cmd.Info, report)) throw new InvalidOperationException("Refused to send this feature report to the base station.");
             await PaceAsync().ConfigureAwait(false);
             try { await _cmd.SetFeatureAsync(report, _cts.Token).ConfigureAwait(false); return; }
-            catch (System.IO.IOException) when (attempt < 3) { } // other projects see a picture refused now and then
+            catch (System.IO.IOException) when (attempt < 3 && Volatile.Read(ref _disconnected) == 0 && !_cts.IsCancellationRequested) { } // other projects see a picture refused now and then
             finally { _lastSendTick = Environment.TickCount64; }
         }
     }

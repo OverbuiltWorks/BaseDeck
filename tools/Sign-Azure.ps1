@@ -28,9 +28,7 @@ $ErrorActionPreference = 'Stop'
 $makeRelease = Join-Path $PSScriptRoot 'Make-Release.ps1'
 
 function Resolve-SignTool {
-    foreach ($candidate in @($env:BASEDECK_SIGNTOOL, $env:HANDHOLDER_SIGNTOOL)) {
-        if ($candidate -and (Test-Path -LiteralPath $candidate)) { return $candidate }
-    }
+    if ($env:BASEDECK_SIGNTOOL -and (Test-Path -LiteralPath $env:BASEDECK_SIGNTOOL)) { return $env:BASEDECK_SIGNTOOL }
     $kitsRoot = 'C:\Program Files (x86)\Windows Kits\10\bin'
     if (Test-Path -LiteralPath $kitsRoot) {
         $found = Get-ChildItem -LiteralPath $kitsRoot -Directory | Sort-Object Name -Descending |
@@ -43,8 +41,10 @@ function Resolve-SignTool {
 }
 
 function Resolve-Dlib {
-    foreach ($candidate in @($env:BASEDECK_SIGN_DLIB, $env:HANDHOLDER_SIGN_DLIB)) {
-        if ($candidate -and (Test-Path -LiteralPath $candidate)) { return $candidate }
+    if ($env:BASEDECK_SIGN_DLIB -and (Test-Path -LiteralPath $env:BASEDECK_SIGN_DLIB)) { return $env:BASEDECK_SIGN_DLIB }
+    if ($env:LOCALAPPDATA) {
+        $clientToolsDlib = Join-Path $env:LOCALAPPDATA 'Microsoft\MicrosoftArtifactSigningClientTools\Azure.CodeSigning.Dlib.dll'
+        if (Test-Path -LiteralPath $clientToolsDlib) { return $clientToolsDlib }
     }
     $nugetRoot = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget\packages' }
     $searchRoots = @(
@@ -61,11 +61,11 @@ function Resolve-Dlib {
             if ($hit) { return $hit.FullName }
         }
     }
-    throw 'Azure.CodeSigning.Dlib.dll was not found. Set BASEDECK_SIGN_DLIB.'
+    throw 'Azure.CodeSigning.Dlib.dll was not found. Install Microsoft Artifact Signing Client Tools or set BASEDECK_SIGN_DLIB.'
 }
 
 function Resolve-Metadata {
-    foreach ($candidate in @($env:BASEDECK_SIGN_METADATA, $env:HANDHOLDER_SIGN_METADATA, 'C:\keys\metadata.json')) {
+    foreach ($candidate in @($env:BASEDECK_SIGN_METADATA, 'C:\keys\metadata.json')) {
         if ($candidate -and (Test-Path -LiteralPath $candidate)) { return $candidate }
     }
     throw 'Azure Artifact Signing metadata JSON was not found. Set BASEDECK_SIGN_METADATA (e.g. C:\keys\metadata.json).'
@@ -83,6 +83,7 @@ function Invoke-AzureSign([string[]]$Files) {
         if ($LASTEXITCODE -ne 0) { throw "signtool failed for $file (exit $LASTEXITCODE). Ensure 'az login --scope https://codesigning.azure.net/.default' is active." }
         $sig = Get-AuthenticodeSignature -LiteralPath $file
         if ($sig.Status -ne 'Valid') { throw "Authenticode verification failed for $file ($($sig.Status): $($sig.StatusMessage))." }
+        if (-not $sig.TimeStamperCertificate) { throw "RFC-3161 timestamp verification failed for $file (missing TimeStamperCertificate)." }
     }
 }
 

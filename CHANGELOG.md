@@ -1,5 +1,14 @@
 # Changes
 
+## 1.1.1
+
+**Signed release & hardening**
+
+- Releases from 1.1.1 on are digitally signed and RFC-3161 timestamped with Microsoft Azure Artifact Signing (`BaseDeck.exe`, `BaseDeck.dll`, and `BaseDeck-1.1.1-setup.exe`).
+- Safer post-exit uninstall cleanup: passes the install folder via process environment to non-interactive PowerShell instead of shell-interpolated command strings.
+- Overlapped HID feature I/O (`DeviceIoControl` with `CancelIoEx`) and disconnect-aware cleanup so unresponsive base-station reads never stall retries or shutdown.
+- Atomic rollback-safe staging of user data during uninstall so presets and settings are preserved if program-file removal fails.
+
 ## 1.1.0
 
 **New**

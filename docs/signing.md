@@ -1,6 +1,6 @@
 # Code signing
 
-State: **the downloads are not signed.** Everything below is prepared and switched off. The first public release goes out unsigned, because the free service for open source projects, [SignPath Foundation](https://signpath.org), wants to see that people already use a project.
+State: **releases from 1.1.1 on are digitally signed and RFC-3161 timestamped with Microsoft Azure Artifact Signing** (`tools\Sign-Azure.ps1`). The SignPath Foundation workflow below remains optional and switched off.
 
 ## What is prepared
 

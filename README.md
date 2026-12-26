@@ -43,7 +43,7 @@ What it doesn't do: update the headset's firmware (use SteelSeries GG for that),
 
 Prefer not to install? `BaseDeck-<version>-portable.zip` is the same program as a folder.
 
-**Windows may warn you.** The program isn't signed yet, so Windows doesn't know who made it. Your browser may hold the file back because few people have downloaded it yet. In Edge, open the downloads list and choose **...** > **Keep** > **Show more** > **Keep anyway**. Then Windows may show "Windows protected your PC". First compare the checksum with `SHA256SUMS.txt`, or check that the file was built from this source: `gh attestation verify <file> --repo OverbuiltWorks/BaseDeck`. Then choose **More info** > **Run anyway**. If Smart App Control is turned on in Windows, it can block unsigned programs without asking.
+**Windows may warn you.** Releases from 1.1.1 on are digitally signed and timestamped with Microsoft Azure Artifact Signing, though Windows SmartScreen or your browser may still show a brief notice until a new release builds download reputation. Compare the checksum with `SHA256SUMS.txt` or inspect the digital signature in File Properties, then choose **More info** > **Run anyway** if prompted.
 
 The headset keeps its settings when you remove BaseDeck. To go back to the earlier ones, use **Put the headset's old settings back** first. For scripts: `BaseDeck-<version>-setup.exe --quiet`; exit code 0 means done, 1 failed, 2 cancelled.
 

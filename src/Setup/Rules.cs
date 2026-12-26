@@ -24,7 +24,7 @@ namespace BaseDeck.SetupFile
         /// <summary>Room for the unpacked files and the installed copy.</summary>
         public static string NoRoom(long unpacked, string drive)
         {
-            return "There isn't enough room on drive " + drive.TrimEnd('\\') + " BaseDeck needs about " + (unpacked * 2 / 1000000 + 1) + " MB while it is installed. Free some space and open this file again.";
+            return "There isn't enough space on drive " + drive.TrimEnd('\\') + ". BaseDeck needs about " + (unpacked * 2 / 1000000 + 1) + " MB to install. Free some space and open this file again.";
         }
 
         public const string Damaged = "This download is damaged or incomplete. Download it again.";

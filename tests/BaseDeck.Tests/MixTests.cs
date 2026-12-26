@@ -896,11 +896,10 @@ internal static class MixTests
         await r.Connected();
         r.Station!.FailWrites = true;
         await r.Window.ChooseMixDialAsync(true);
-        Check.True(r.Window.PageMix.DialStatus.Text.Contains("didn't take"), r.Window.PageMix.DialStatus.Text);
+        Check.True(r.Window.PageMix.DialStatus.Text.Contains("didn't apply") && r.Window.PageMix.DialRetryBtn.Visibility == System.Windows.Visibility.Visible, r.Window.PageMix.DialStatus.Text);
         r.Station.FailWrites = false;
-        await r.Window.ChooseMixDialAsync(false);
-        await r.Window.ChooseMixDialAsync(true);
-        Check.True(r.Station.ChatMix, "works the next time");
+        r.Window.PageMix.DialRetryBtn.RaiseEvent(new(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        await Check.Eventually(() => r.Station.ChatMix && r.Window.PageMix.DialRetryBtn.Visibility == System.Windows.Visibility.Collapsed, "Retry button recovers dial setup");
     });
 
     [Test] static Task ADialThatWasOnlyHalfSetIsGivenBackToo() => InWindow("{}", _ => { }, async (r, _) =>

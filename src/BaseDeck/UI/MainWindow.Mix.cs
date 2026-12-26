@@ -37,6 +37,7 @@ public partial class MainWindow
             _mixer?.SetSide(key, side);
         };
         PageMix.DialChosen += on => _ = ChooseMixDialAsync(on);
+        PageMix.DialRetryRequested += () => _ = ChooseMixDialAsync(true);
         PageMix.SoundSettings += OpenSoundSettings;
         PageMix.IsVisibleChanged += (_, _) => WatchMixPage();
         StateChanged += OnMixWindowState;
@@ -101,6 +102,7 @@ public partial class MainWindow
             _settings.Save();
         }
         if (_flyout != null) RefreshFlyout();
+        UpdateExitButton();
     }
     internal int MixPosition => _mix;
 
@@ -238,13 +240,13 @@ public partial class MainWindow
         ShowMixDial();
     }
 
-    /// <summary>Before letting go of the base station: a dial that mixes for nobody would seem broken.</summary>
-    private void GiveMixDialBack(NovaProDevice dev)
+    /// <summary>Before letting go of the base station: check whether the dial must be returned to volume mode.</summary>
+    private bool TakeMixDialForTeardown(NovaProDevice dev)
     {
-        if (_mixDialSent != dev) return;
+        if (_mixDialSent != dev) return false;
+        _screen.MayHaveRedrawn(); // it may show what the dial does
         _mixDialOn = _mixDialSent = null;
-        try { Task.Run(() => dev.SetDialAsync(false)).Wait(1500); }
-        catch (AggregateException e) { LogUnlessGone(e.GetBaseException()); }
+        return true;
     }
 
     private void ShowMixDial()
@@ -254,17 +256,20 @@ public partial class MainWindow
         bool watch = _mixDialSent != null && _mixDialSent == _dev;
         if (_mixGgWatch.IsEnabled != watch) { if (watch) _mixGgWatch.Start(); else _mixGgWatch.Stop(); }
         bool readOnly = _dev?.ReadOnlyReason != null && _hs.Station;
+        bool canRetry = _mixDialFailed && _settings.MixDial && _dev is { ReadOnlyReason: null } && _ggRunning != true;
         PageMix.ShowDial(_settings.MixDial, canChange: !readOnly && _shownModel == null || _settings.MixDial,
             _shownModel is { } model ? $"The dial of the {model.Name} stays as it is, because BaseDeck only reads this headset. The slider above works."
             : !_settings.MixDial ? null
             : _dev == null ? "Waiting for the base station."
             : readOnly ? "BaseDeck only reads from this base station, so the dial stays as it is."
             : _ggRunning == true ? "SteelSeries GG is running, so the dial is left to it. The slider above still works."
-            : _mixDialFailed ? "The base station didn't take the change. Untick this and tick it again to try once more."
+            : _mixDialFailed ? "The base station didn't apply the dial change."
             : ours ? "On. If turning the dial changes the volume, press it once."
-            : "Setting up the dial…");
+            : "Setting up the dial…",
+            canRetry: canRetry);
         DialNote.Text = ours ? "The dial moves BaseDeck's own mix, on the Mix page. Choose here to change that."
             : _ggRunning == false && _dev != null && DialMix.IsChecked == true ? "SteelSeries GG isn't running, so the dial does nothing now. Choose Volume, or give the dial to BaseDeck's own mix on the Mix page."
             : "What the headset's dial changes. The game/chat mix here is SteelSeries Sonar's. BaseDeck's own is on the Mix page.";
+        UpdateExitButton();
     }
 }

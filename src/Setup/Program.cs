@@ -223,10 +223,26 @@ namespace BaseDeck.SetupFile
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(360, 88);
+            bool dark = !SystemInformation.HighContrast;
+            if (dark)
+            {
+                BackColor = Color.FromArgb(0x18, 0x1B, 0x21);
+                ForeColor = Color.FromArgb(0xE8, 0xEA, 0xED);
+            }
             var text = new Label { Text = "Getting ready…", AutoSize = true, Location = new Point(17, 16) };
-            var bar = new ProgressBar { Bounds = new Rectangle(20, 48, 320, 16), Maximum = 1000, AccessibleName = "Progress" };
+            ProgressBar nativeBar = null;
+            DarkProgressBar darkBar = null;
+            if (dark)
+            {
+                darkBar = new DarkProgressBar { Bounds = new Rectangle(20, 48, 320, 10), AccessibleName = "Progress" };
+                Controls.Add(darkBar);
+            }
+            else
+            {
+                nativeBar = new ProgressBar { Bounds = new Rectangle(20, 48, 320, 16), Maximum = 1000, AccessibleName = "Progress" };
+                Controls.Add(nativeBar);
+            }
             Controls.Add(text);
-            Controls.Add(bar);
             ResumeLayout(false);
             PerformLayout();
 
@@ -236,12 +252,65 @@ namespace BaseDeck.SetupFile
             {
                 if (finished() || progress.Stop) { _timer.Stop(); Hide(); Context.ExitThread(); return; }
                 if (progress.InstallerIsVisible) { asked = true; nothingToSee.Restart(); }
-                bar.Value = Math.Min(1000, (int)(progress.Done * 1000));
-                if (asked && text.Text != "Installing…") { text.Text = "Installing…"; bar.Style = ProgressBarStyle.Marquee; }
+                if (darkBar != null)
+                {
+                    if (asked) darkBar.StepMarquee();
+                    else darkBar.Fraction = Math.Max(0, Math.Min(1, progress.Done));
+                }
+                else if (nativeBar != null)
+                {
+                    nativeBar.Value = Math.Min(1000, (int)(progress.Done * 1000));
+                    if (asked && nativeBar.Style != ProgressBarStyle.Marquee) nativeBar.Style = ProgressBarStyle.Marquee;
+                }
+                if (asked && text.Text != "Installing…") text.Text = "Installing…";
                 bool show = nothingToSee.ElapsedMilliseconds >= 500;
                 if (show != Visible) Visible = show;
             };
             _timer.Start();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (!SystemInformation.HighContrast)
+            {
+                int dark = 1;
+                if (DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int)) != 0)
+                    DwmSetWindowAttribute(Handle, 19, ref dark, sizeof(int));
+            }
+        }
+
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+        private sealed class DarkProgressBar : Control
+        {
+            private double _fraction;
+            private bool _marquee;
+            private float _phase;
+            public double Fraction { set { _marquee = false; if (Math.Abs(_fraction - value) > 0.002) { _fraction = value; Invalidate(); } } }
+            public void StepMarquee() { _marquee = true; _phase = (_phase + 0.04f) % 1.3f; Invalidate(); }
+            public DarkProgressBar() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true); }
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                using (var track = new SolidBrush(Color.FromArgb(0x2A, 0x2F, 0x38)))
+                    e.Graphics.FillRectangle(track, ClientRectangle);
+                using (var fill = new SolidBrush(Color.FromArgb(0x4F, 0x8C, 0xFF)))
+                {
+                    if (_marquee)
+                    {
+                        int w = Math.Max(24, Width / 3);
+                        int x = (int)((_phase - 0.3f) * Width);
+                        e.Graphics.FillRectangle(fill, x, 0, w, Height);
+                    }
+                    else
+                    {
+                        int w = (int)Math.Round(Width * _fraction);
+                        if (w > 0) e.Graphics.FillRectangle(fill, 0, 0, w, Height);
+                    }
+                }
+            }
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)

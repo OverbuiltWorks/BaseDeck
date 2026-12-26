@@ -19,6 +19,10 @@ public sealed class VolumeOsd : Window
     private readonly TextBlock _label, _text;
     private readonly Grid _track;
     private readonly DispatcherTimer _hide = new() { Interval = TimeSpan.FromSeconds(1.4) };
+    private long _priorityUntilTick;
+    internal bool ShowingPriorityMessage => IsVisible && Environment.TickCount64 < _priorityUntilTick;
+    internal string CurrentLabel => _label.Text;
+    internal string CurrentText => _text.Text;
 
     public VolumeOsd()
     {
@@ -51,15 +55,16 @@ public sealed class VolumeOsd : Window
         stack.Children.Add(_text);
         var card = new Border { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Child = stack };
         card.Use(Border.BackgroundProperty, "Osd");
-        card.Use(Border.BorderBrushProperty, "Edge");
+        card.Use(Border.BorderBrushProperty, "TipLine");
         Content = card;
         SourceInitialized += (_, _) => ApplyWindowStyles();
         Closed += (_, _) => _hide.Stop();
-        _hide.Tick += (_, _) => { _hide.Stop(); Hide(); };
+        _hide.Tick += (_, _) => { _hide.Stop(); _priorityUntilTick = 0; Hide(); };
     }
 
     public void ShowLevel(int percent, bool muted)
     {
+        if (ShowingPriorityMessage) return;
         _label.Text = muted ? "Headset  ·  muted" : $"Headset  ·  {percent}%";
         _fill.Width = muted ? 0 : 220 * Math.Clamp(percent, 0, 100) / 100.0;
         Lay(message: false);
@@ -69,6 +74,7 @@ public sealed class VolumeOsd : Window
     public void ShowMessage(string title, string text)
     {
         Fill(title, text);
+        _priorityUntilTick = Environment.TickCount64 + 7000;
         Appear(7);
     }
 
@@ -91,7 +97,7 @@ public sealed class VolumeOsd : Window
 
     private void Appear(double seconds)
     {
-        var mon = MonitorHelper.FromCursor();
+        var mon = MonitorHelper.FromForegroundOrCursor();
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
         if (MonitorHelper.GetMonitorHandle(hwnd) != mon.Handle)
             MonitorHelper.MoveToMonitor(hwnd, mon.Work.Left + 16, mon.Work.Top + 16);
@@ -132,18 +138,43 @@ public sealed class VolumeOsd : Window
 
 internal static class MonitorHelper
 {
-    public readonly record struct MonitorInfo(IntPtr Handle, RectPx Work);
+    public readonly record struct MonitorInfo(IntPtr Handle, RectPx Work, RectPx Bounds = default)
+    {
+        public RectPx EffectiveBounds => Bounds.Width > 0 && Bounds.Height > 0 ? Bounds : Work;
+    }
     public readonly record struct RectPx(int Left, int Top, int Right, int Bottom)
     {
         public int Width => Right - Left;
         public int Height => Bottom - Top;
     }
 
+    private const uint MONITOR_DEFAULTTONULL = 0;
     private const uint MONITOR_DEFAULTTOPRIMARY = 1;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
+
+    /// <summary>Monitor hosting the foreground app/game window, falling back to cursor monitor when none or on the shell desktop/taskbar.</summary>
+    public static MonitorInfo FromForegroundOrCursor()
+    {
+        var fg = GetForegroundWindow();
+        if (fg != IntPtr.Zero && IsWindowVisible(fg) && !IsShellWindow(fg))
+        {
+            var hMon = MonitorFromWindow(fg, MONITOR_DEFAULTTONULL);
+            if (hMon != IntPtr.Zero) return Describe(hMon);
+        }
+        return FromCursor();
+    }
+
+    private static bool IsShellWindow(IntPtr hwnd)
+    {
+        Span<char> buf = stackalloc char[64];
+        int len = GetClassNameW(hwnd, ref MemoryMarshal.GetReference(buf), buf.Length);
+        if (len <= 0) return false;
+        var name = buf[..len];
+        return name.SequenceEqual("Progman") || name.SequenceEqual("WorkerW") || name.SequenceEqual("Shell_TrayWnd") || name.SequenceEqual("Shell_SecondaryTrayWnd");
+    }
 
     public static MonitorInfo FromCursor()
     {
@@ -151,6 +182,22 @@ internal static class MonitorHelper
             ? MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST)
             : MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY);
         return Describe(hMon);
+    }
+
+    /// <summary>True if the given DIP window rectangle has meaningful visible area on any connected monitor's work area.</summary>
+    public static bool IntersectsWorkArea(Rect rect, DpiScale dpi)
+    {
+        var left = (int)Math.Round(rect.Left * dpi.DpiScaleX);
+        var top = (int)Math.Round(rect.Top * dpi.DpiScaleY);
+        var right = (int)Math.Round(rect.Right * dpi.DpiScaleX);
+        var bottom = (int)Math.Round(rect.Bottom * dpi.DpiScaleY);
+        var pt = new POINT { X = (left + right) / 2, Y = top + Math.Min(30, Math.Max(1, (bottom - top) / 2)) };
+        var hMon = MonitorFromPoint(pt, MONITOR_DEFAULTTONULL);
+        if (hMon == IntPtr.Zero) return false;
+        var work = Describe(hMon).Work;
+        int ix = Math.Min(right, work.Right) - Math.Max(left, work.Left);
+        int iy = Math.Min(bottom, work.Bottom) - Math.Max(top, work.Top);
+        return ix >= 120 && iy >= 80;
     }
 
     /// <summary>Where the mouse pointer is; null when Windows doesn't tell.</summary>
@@ -178,9 +225,12 @@ internal static class MonitorHelper
         if (hMon == IntPtr.Zero) hMon = MonitorFromPoint(default, MONITOR_DEFAULTTOPRIMARY);
         var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
         if (hMon != IntPtr.Zero && GetMonitorInfoW(hMon, ref mi))
-            return new MonitorInfo(hMon, new RectPx(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right, mi.rcWork.Bottom));
+            return new MonitorInfo(hMon,
+                new RectPx(mi.rcWork.Left, mi.rcWork.Top, mi.rcWork.Right, mi.rcWork.Bottom),
+                new RectPx(mi.rcMonitor.Left, mi.rcMonitor.Top, mi.rcMonitor.Right, mi.rcMonitor.Bottom));
         var wa = SystemParameters.WorkArea;
-        return new MonitorInfo(hMon, new RectPx((int)wa.Left, (int)wa.Top, (int)wa.Right, (int)wa.Bottom));
+        var r = new RectPx((int)wa.Left, (int)wa.Top, (int)wa.Right, (int)wa.Bottom);
+        return new MonitorInfo(hMon, r, r);
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
@@ -189,6 +239,8 @@ internal static class MonitorHelper
 
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT pt);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr hwnd, ref char name, int maxCount);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
     [DllImport("user32.dll")] private static extern bool GetMonitorInfoW(IntPtr hMonitor, ref MONITORINFO lpmi);

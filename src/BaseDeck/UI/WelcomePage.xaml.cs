@@ -40,21 +40,34 @@ public partial class WelcomePage : UserControl
     /// <summary>A sound was chosen: the preset's name, or null for the sound the headset came with.</summary>
     internal event Action<string?>? Chosen;
 
+    private bool _canPlay;
+    private string? _outputAdvice;
+
     internal void Show(string glyph, string brush, string title, string text, bool canPlay)
     {
+        _canPlay = canPlay;
         StateIcon.Text = glyph;
         StateIcon.Use(TextBlock.ForegroundProperty, brush);
         StateTitle.Say(title);
         StateText.Text = text;
         Sounds.IsEnabled = canPlay;
         Sounds.Opacity = canPlay ? 1 : 0.5;
+        UpdateSoundHint();
     }
 
     /// <param name="advice">What to do when Windows plays through another device: then none of the sounds can be heard.</param>
     internal void ShowOutput(string? advice)
     {
-        SoundHint.Text = advice ?? "Play some music and try them: you hear each one at once.";
-        OutputBtn.Visibility = advice != null ? Visibility.Visible : Visibility.Collapsed;
+        _outputAdvice = advice;
+        UpdateSoundHint();
+    }
+
+    private void UpdateSoundHint()
+    {
+        SoundHint.Text = _outputAdvice
+            ?? (_canPlay ? "Play some music and try them: you hear each one at once."
+                : "Connect your base station to try presets here. You can still finish setup now and pick a preset later.");
+        OutputBtn.Visibility = _outputAdvice != null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>With a headset that is only shown there is no sound to choose and no volume to take over.</summary>

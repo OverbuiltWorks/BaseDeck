@@ -16,7 +16,7 @@
           <TextBlock x:Name="AskText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
           <WrapPanel Margin="0,8,0,0">
             <Button x:Name="ReplaceBtn" Content="Replace" Style="{StaticResource Primary}" Margin="0,0,8,0" Click="OnReplace"/>
-            <Button x:Name="KeepBtn" Content="Keep" Background="{DynamicResource Line}" Click="OnKeep"/>
+            <Button x:Name="KeepBtn" Content="Keep" Background="{DynamicResource Subtle}" Click="OnKeep"/>
           </WrapPanel>
         </StackPanel>
       </Border>

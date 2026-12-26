@@ -107,6 +107,7 @@ public partial class MainWindow
         _settings.Save();
         _screen.SetMinutes(minutes);
         ShowScreenCare();
+        UpdateExitButton();
         _ = LookAtScreenAsync();
     }
 
@@ -239,24 +240,19 @@ public partial class MainWindow
         _screenTimer.Start();
     }
 
-    /// <summary>The last word before letting go of the base station: dark when the PC goes off, otherwise its own screen. Waits a second at most.</summary>
-    /// <param name="pcGoesOff">The PC sleeps or shuts down, and BaseDeck will be there again afterwards.</param>
-    private void LeaveScreen(NovaProDevice dev, bool pcGoesOff)
+    /// <summary>Decides whether the base station screen should be turned off or restored before teardown.</summary>
+    private (bool NeedsScreen, bool Dark) PrepareScreenTeardown(NovaProDevice dev, bool pcGoesOff)
     {
         _screenTimer.Stop();
-        if (dev is not { ReadOnlyReason: null, HasScreen: true }) return;
+        if (dev is not { ReadOnlyReason: null, HasScreen: true }) return (false, false);
         bool dark = pcGoesOff && _screen.After != null && !GgRunsNow();
-        if (!_screenBusy && (dark ? _screen.Dark : _screen.OwnScreen && !ScreenCare.LeftDark)) return;
-        try
+        if (!_screenBusy && (dark ? _screen.Dark : _screen.OwnScreen && !ScreenCare.LeftDark)) return (false, false);
+        if (dark)
         {
-            if (dark) ScreenCare.NoteDark();
-            var work = Task.Run(dark ? dev.BlackScreenAsync : dev.GiveScreenBackAsync);
-            _ = work.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-            if (!work.Wait(1000)) App.Log("The base station's screen didn't answer in time.");
-            else if (!dark) ScreenCare.NoteBack();
+            try { ScreenCare.NoteDark(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
         }
-        catch (AggregateException e) { LogUnlessGone(e.GetBaseException()); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
+        return (true, dark);
     }
 
     private bool GgRunsNow()

@@ -114,7 +114,7 @@ internal static class SetupFileTests
         Check.True(Rules.WhyNot(19045, Rules.X86, false)!.Contains("64-bit"), "32-bit Windows");
         Check.True(Rules.WhyNot(19045, Rules.Arm64, false)!.Contains("arm64"), "Windows 10 on ARM needs the other one");
         Check.True(Rules.WhyNot(26200, Rules.X64, true)!.Contains("normal one"), "the ARM one on a normal PC");
-        Check.True(Rules.NoRoom(160_000_000, @"C:\").Contains("drive C: ") && Rules.NoRoom(160_000_000, @"C:\").Contains("321 MB"), "no room: " + Rules.NoRoom(160_000_000, @"C:\"));
+        Check.True(Rules.NoRoom(160_000_000, @"C:\").Contains("drive C:.") && Rules.NoRoom(160_000_000, @"C:\").Contains("321 MB"), "no room: " + Rules.NoRoom(160_000_000, @"C:\"));
         Check.True(Rules.Explain(112) != null && Rules.Explain(4551) != null && Rules.Explain(225) != null && Rules.Explain(5) == null, "known errors");
     }
 }

@@ -25,8 +25,8 @@ internal sealed class RunKeyStart(IUserRegistry registry, string? exe) : IStartA
         var command = registry.Get(Setup.RunKey, AppEnv.Id) as string;
         var note = ProblemOf(command, registry.Get(Setup.ApprovedKey, AppEnv.Id) as byte[], exe);
         if (note == null && EarlierStarts)
-            note = command == null ? $"{EarlierApp.Title}, the earlier version, starts at sign-in. Tick this to start {AppEnv.Title} instead."
-                : $"{EarlierApp.Title}, the earlier version, starts at sign-in too. Untick and tick this again to stop that.";
+            note = command == null ? $"{EarlierApp.Title}, the earlier version, starts at sign-in. Check this to start {AppEnv.Title} instead."
+                : $"{EarlierApp.Title}, the earlier version, starts at sign-in too. Click Retry to switch startup to {AppEnv.Title}.";
         return Task.FromResult((command != null, note));
     }
 
@@ -53,7 +53,7 @@ internal sealed class RunKeyStart(IUserRegistry registry, string? exe) : IStartA
         if (approved is [var state, ..] && (state & 1) == 1) return OffInTaskManager + " under Startup apps. Turn it on there.";
         var exe = command.Split('"', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim();
         if (exe == null || string.Equals(exe, me, StringComparison.OrdinalIgnoreCase)) return null;
-        return $"{OtherCopy}: {exe}. Untick and tick it again to start this one.";
+        return $"{OtherCopy}: {exe}. Click Retry to start this copy instead.";
     }
 }
 

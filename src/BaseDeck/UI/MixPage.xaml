@@ -6,7 +6,7 @@
       <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="18,14">
         <StackPanel>
           <DockPanel>
-            <Button x:Name="CentreBtn" DockPanel.Dock="Right" Content="Centre" Click="OnCentre" VerticalAlignment="Top" AutomationProperties.Name="Centre the mix"/>
+            <Button x:Name="CentreBtn" DockPanel.Dock="Right" Content="Center" Click="OnCentre" VerticalAlignment="Top" AutomationProperties.Name="Center the mix"/>
             <StackPanel>
               <TextBlock Text="Game and chat" Style="{StaticResource CardTitle}"/>
               <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,3,16,0"
@@ -20,7 +20,7 @@
               <TextBlock x:Name="GameValue" Style="{StaticResource Caption}" FontSize="12.5"/>
             </StackPanel>
             <Slider x:Name="Mix" Grid.Column="1" Style="{StaticResource MixSlider}" VerticalAlignment="Center" ValueChanged="OnMix" MouseDoubleClick="OnMixDoubleClick"
-                    AutomationProperties.Name="Game and chat mix" AutomationProperties.HelpText="Minus 100 is only game, 0 is both, 100 is only chat" ToolTip="Double-click to centre"/>
+                    AutomationProperties.Name="Game and chat mix" AutomationProperties.HelpText="Minus 100 is only game, 0 is both, 100 is only chat" ToolTip="Double-click to center"/>
             <StackPanel Grid.Column="2">
               <TextBlock Text="Chat" FontSize="14" FontWeight="SemiBold" TextAlignment="Right"/>
               <TextBlock x:Name="ChatValue" Style="{StaticResource Caption}" FontSize="12.5" TextAlignment="Right"/>
@@ -54,6 +54,7 @@
           <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="26,4,0,0"
                      Text="Turning the headset's dial then moves this mix, and pressing it switches between volume and mix. When you turn this off or exit BaseDeck, the dial goes back to volume only."/>
           <TextBlock x:Name="DialStatus" FontSize="12" TextWrapping="Wrap" Margin="26,6,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+          <Button x:Name="DialRetryBtn" Content="Retry" Click="OnDialRetry" HorizontalAlignment="Left" Margin="26,8,0,0" Visibility="Collapsed" AutomationProperties.Name="Retry headset dial setup"/>
         </StackPanel>
       </Border>
     </StackPanel>

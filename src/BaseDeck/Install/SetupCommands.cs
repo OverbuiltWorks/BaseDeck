@@ -50,7 +50,7 @@ internal static class SetupCommands
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 App.Log(e);
-                if (!quiet) MessageBox.Show($"BaseDeck is now in {places.Target}, but not everything could be removed from {before.Target}: {e.Message}\n\nYou can delete that folder.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (!quiet) UI.Prompt.Info($"BaseDeck is now in {places.Target}, but not everything could be removed from {before.Target}: {e.Message}\n\nYou can delete that folder.", Title, warning: true);
             }
         }
         ReplaceEarlier(places, quiet);
@@ -71,7 +71,7 @@ internal static class SetupCommands
         catch (System.ComponentModel.Win32Exception e)
         {
             App.Log(e);
-            if (!quiet) MessageBox.Show($"BaseDeck is installed, but Windows didn't start it: {e.Message}\n\nOpen it from the Start menu.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (!quiet) UI.Prompt.Info($"BaseDeck is installed, but Windows didn't start it: {e.Message}\n\nOpen it from the Start menu.", Title, warning: true);
         }
     }
 
@@ -88,12 +88,12 @@ internal static class SetupCommands
             App.Log(e);
             message = $"{EarlierApp.Title}, the earlier version, couldn't be removed: {e.Message}\n\nRemove it in Windows' Settings > Apps, so that the two don't both control the headset.";
         }
-        if (message != null && !quiet) MessageBox.Show(message, Title, MessageBoxButton.OK, MessageBoxImage.Information);
+        if (message != null && !quiet) UI.Prompt.Info(message, Title);
     }
 
     private static int ManagedByWindows(bool quiet)
     {
-        if (!quiet) MessageBox.Show("This is the version from the Microsoft Store: Windows installs and removes it. Use Windows' Settings > Apps.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
+        if (!quiet) UI.Prompt.Info("This is the version from the Microsoft Store: Windows installs and removes it. Use Windows' Settings > Apps.", Title);
         return 1;
     }
 
@@ -117,7 +117,7 @@ internal static class SetupCommands
     {
         const string message = "BaseDeck is already being installed or removed.";
         if (quiet) { App.Log(message); return 1; }
-        MessageBox.Show(message + " Look for the other window.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
+        UI.Prompt.Info(message + " Look for the other window.", Title);
         return 2;
     }
 
@@ -130,11 +130,10 @@ internal static class SetupCommands
         bool deleteData = false;
         if (!quiet)
         {
-            var answer = MessageBox.Show("BaseDeck will be removed. The headset keeps the settings it has now.\n\nKeep your presets and BaseDeck's settings, in case you install it again?\n\n" +
-                $"Yes: keep them.\nNo: delete everything in {places.Data}, including your own presets. This can't be undone.", $"Uninstall {Title}",
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
-            if (answer == MessageBoxResult.Cancel) return 2;
-            deleteData = answer == MessageBoxResult.No;
+            Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var ask = new UI.UninstallDialog(places);
+            if (ask.ShowDialog() != true) return 2;
+            deleteData = ask.DeleteData;
         }
         if (!CloseRunning(quiet)) return 1;
         try
@@ -145,7 +144,7 @@ internal static class SetupCommands
             var quieter = PutVolumesBack(places.Data);
             bool cable = !quiet && AppSettings.Load().Voice.Used; // before it is deleted
             var left = Setup.Uninstall(places, trash, deleteData);
-            if (!quiet) MessageBox.Show(Removed(quieter, cable, left.Count, places.Target), Title);
+            if (!quiet) UI.Prompt.Info(Removed(quieter, cable, left.Count, places.Target), Title);
             DeleteAfterExit(trash); // last: it tries only for some seconds
             // The usual way out runs clean-up code from files that are no longer there. Nothing is left to clean up.
             TerminateProcess(GetCurrentProcess(), 0);
@@ -184,7 +183,7 @@ internal static class SetupCommands
     private static int Failed(string message, Exception e, bool quiet)
     {
         App.Log(e);
-        if (!quiet) MessageBox.Show(message, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        if (!quiet) UI.Prompt.Info(message, Title, warning: true);
         return 1;
     }
 
@@ -203,8 +202,7 @@ internal static class SetupCommands
     {
         while (!SingleInstance.AskToQuit(instance, TimeSpan.FromSeconds(8)))
         {
-            if (quiet || MessageBox.Show($"{title} is still running. Right-click its icon near the clock, choose Exit, then click OK here.", Title,
-                    MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return false;
+            if (quiet || !UI.Prompt.AskConfirm($"{title} is still running. Right-click its icon near the clock, choose Exit, then click OK here.", Title, "OK", "Cancel")) return false;
         }
         return true;
     }

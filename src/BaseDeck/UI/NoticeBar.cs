@@ -13,14 +13,15 @@ public enum NoticeKind { Info, Warning, Error }
 /// </summary>
 public sealed class NoticeBar : StackPanel
 {
-    private readonly Dictionary<string, (string Text, FrameworkElement Element)> _shown = new();
+    private readonly Dictionary<string, (NoticeKind Kind, string Text, string ButtonSig, FrameworkElement Element)> _shown = new();
 
     public bool IsShown(string key) => _shown.ContainsKey(key);
     public string? TextOf(string key) => _shown.TryGetValue(key, out var n) ? n.Text : null;
 
     public void Show(string key, NoticeKind kind, string text, params (string Label, Action Action)[] buttons)
     {
-        if (_shown.TryGetValue(key, out var old) && old.Text == text) return;
+        string buttonSig = string.Join("\0", buttons.Select(b => b.Label));
+        if (_shown.TryGetValue(key, out var old) && old.Kind == kind && old.Text == text && old.ButtonSig == buttonSig) return;
         bool focused = old.Element?.IsKeyboardFocusWithin == true;
         TakeAway(key);
 
@@ -35,13 +36,13 @@ public sealed class NoticeBar : StackPanel
         icon.Use(TextBlock.ForegroundProperty, brush);
         AutomationProperties.SetName(icon, kind.ToString());
         row.Children.Add(icon);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+        var actions = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 380, Margin = new Thickness(12, 0, 0, 0) };
         DockPanel.SetDock(actions, Dock.Right);
         foreach (var (label, action) in buttons)
         {
-            var b = new Button { Content = label, Margin = new Thickness(8, 0, 0, 0) };
+            var b = new Button { Content = label, Margin = new Thickness(8, 2, 0, 2) };
             if (actions.Children.Count == 0 && buttons.Length > 1) b.Style = (Style)FindResource("Primary");
-            else b.Use(Control.BackgroundProperty, "Line");
+            else b.Use(Control.BackgroundProperty, "Subtle");
             b.Click += (_, _) => action();
             actions.Children.Add(b);
         }
@@ -57,7 +58,7 @@ public sealed class NoticeBar : StackPanel
         };
         card.Use(Border.BackgroundProperty, "PanelHi");
         card.Use(Border.BorderBrushProperty, brush);
-        _shown[key] = (text, card);
+        _shown[key] = (kind, text, buttonSig, card);
         Children.Add(card);
         card.Loaded += (_, _) =>
         {
@@ -91,5 +92,5 @@ public sealed class NoticeBar : StackPanel
     }
 
     private static Button? ButtonIn(FrameworkElement card) =>
-        ((card as Border)?.Child as Panel)?.Children.OfType<StackPanel>().SelectMany(p => p.Children.OfType<Button>()).FirstOrDefault();
+        ((card as Border)?.Child as Panel)?.Children.OfType<Panel>().SelectMany(p => p.Children.OfType<Button>()).FirstOrDefault();
 }

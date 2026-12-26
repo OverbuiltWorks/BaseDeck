@@ -44,7 +44,7 @@ public partial class MainWindow
             _welcome.Show("\uE9CE", "Warn", _connecting || _connectionAdvice == null ? "Looking for your headset…" : ConnText.Text,
                 _connectionAdvice ?? "This takes a few seconds.", canPlay: false);
         else if (_dev.ReadOnlyReason is string why)
-            _welcome.Show("\uE7BA", "Warn", "Connected, but only to look", $"BaseDeck changes nothing on this headset, because {why}", canPlay: false);
+            _welcome.Show("\uE7BA", "Warn", "Connected (read-only)", $"BaseDeck changes nothing on this headset, because {why}", canPlay: false);
         else
             _welcome.Show("\uE73E", "Good", _headsetOn ? "Your headset is connected" : "Your base station is connected",
                 (_headsetOn ? "" : "Switch the headset on to hear the difference. ") + "Its settings were backed up before any change, so you can always go back (Settings > Go back).", canPlay: true);
@@ -84,6 +84,7 @@ public partial class MainWindow
         foreach (var (tab, page) in Pages) page.Visibility = tab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         _settings.WelcomeSeen = true;
         _settings.Save();
-        PresetList.Focus();
+        if (_shownModel != null) PageModel.FocusPrimary(TabHeadset);
+        else PresetList.Focus();
     }
 }

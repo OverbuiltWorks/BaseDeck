@@ -248,6 +248,13 @@ public partial class MicPage : UserControl
 
     private bool Working => _engine.State == VoiceState.On;
 
+    internal void ShowReadOnlyModel(bool readOnlyModel)
+    {
+        HeadsetMicNote.Text = readOnlyModel
+            ? "BaseDeck only reads this headset. Adjust microphone volume in Windows sound settings or on the headset."
+            : "Too quiet or too loud? Microphone volume and sidetone are on the Headset page.";
+    }
+
     /// <param name="whySilent">Why the headset's microphone gives no sound although it is there, or null.</param>
     internal void ShowHeadset(string? whySilent)
     {
@@ -304,7 +311,7 @@ public partial class MicPage : UserControl
             : "Waiting for the microphone you chose under More. Plug it in, or choose another one.", "Warn"),
         VoiceState.NoCable => (prefs.Output == null ? "Waiting for a virtual cable. See step 1." : "Waiting for the output you chose under More. Plug it in, or choose another one.", "Warn"),
         VoiceState.Blocked => ("Windows blocks the microphone. In its privacy settings, turn on microphone access, also for desktop apps.", "Warn"),
-        VoiceState.InUse => ("Another program is using the microphone or the cable alone. Close it, and it starts by itself.", "Warn"),
+        VoiceState.InUse => ("Another app has exclusive access to the mic or virtual cable. Close it to reconnect automatically.", "Warn"),
         _ => ("The microphone or the cable isn't answering. BaseDeck keeps trying.", "Warn"),
     };
 
@@ -314,7 +321,7 @@ public partial class MicPage : UserControl
         if (done) { t.Text = "\uE73E"; t.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"); }
         else t.Text = number.ToString();
         t.Use(TextBlock.ForegroundProperty, done ? "Bg" : "Fg");
-        mark.Use(Border.BackgroundProperty, done ? "Good" : "Line");
+        mark.Use(Border.BackgroundProperty, done ? "Good" : "Subtle");
         AutomationProperties.SetName(t, done ? $"Step {number}, done" : $"Step {number}");
         mark.Child = t;
     }
@@ -413,7 +420,7 @@ public partial class MicPage : UserControl
             : _test.Problem switch
             {
                 VoiceState.Blocked => "Windows blocks the microphone. In its privacy settings, turn on microphone access, also for desktop apps.",
-                VoiceState.InUse => "Another program is using the microphone alone. Close it and try again.",
+                VoiceState.InUse => "Another app has exclusive access to the microphone. Close it and try again.",
                 VoiceState.NoMicrophone => _prefs.Microphone == null ? "The headset's microphone isn't there. Check that the base station is connected by USB." : "The microphone you chose under More isn't there.",
                 not null => "The microphone isn't answering. Unplug it, plug it back in and try again.",
                 null when mute != null => $"Nothing can be heard: {mute}.",

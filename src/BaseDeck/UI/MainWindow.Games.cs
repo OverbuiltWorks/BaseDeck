@@ -416,7 +416,7 @@ public partial class MainWindow
     }
 
     /// <summary>For closing and sleep: what has to be sent to put the user's own settings back, or null.</summary>
-    private Func<NovaProDevice, Task>? BackFromGame()
+    private Func<NovaProDevice, CancellationToken, Task>? BackFromGame()
     {
         if (_session is not { } s) return null;
         var eq = s.Live ? s.Eq : null;
@@ -424,12 +424,12 @@ public partial class MainWindow
         if (eq == null && noise == null && sidetone == null) return null;
         if (eq?.Unsaved == true) _saves.Changed(Clock);
         bool curve = s.CurveWritten || _eqDebounce.IsEnabled || _applyingEq;
-        return async d =>
+        return async (d, ct) =>
         {
-            if (eq != null && curve) await d.SetCustomEqAsync(eq.Gains);
-            if (eq != null && (!curve || eq.Slot != StationProtocol.CustomSlot)) await d.SelectEqPresetAsync(eq.Slot);
-            if (noise is int n) await d.SetNoiseModeAsync((NoiseMode)n);
-            if (sidetone is int t) await d.SetSidetoneAsync(t);
+            if (eq != null && curve) await d.SetCustomEqAsync(eq.Gains, ct);
+            if (eq != null && (!curve || eq.Slot != StationProtocol.CustomSlot)) await d.SelectEqPresetAsync(eq.Slot, ct);
+            if (noise is int n) await d.SetNoiseModeAsync((NoiseMode)n, ct);
+            if (sidetone is int t) await d.SetSidetoneAsync(t, ct);
         };
     }
 
@@ -640,12 +640,16 @@ public partial class MainWindow
         if (rebuild) PageGames.ShowGames(_settings.Games, _presets);
         WatchGames();
         StartSync();
+        UpdateExitButton();
     }
 
     private async Task PickGameAsync()
     {
         if (_programs is not { } programs || _picking) return; // clicked twice
         _picking = true;
+        object oldLabel = PageGames.PickBtn.Content;
+        PageGames.PickBtn.IsEnabled = false;
+        PageGames.PickBtn.Content = "Looking…";
         try
         {
             var open = programs.WithWindows();
@@ -654,7 +658,12 @@ public partial class MainWindow
             var ask = new GamePicker(items) { Owner = this };
             if (ask.ShowDialog() == true && ask.Chosen is { } c) AddGame(c.Program.Path!, c.Name, c.Program.Package);
         }
-        finally { _picking = false; }
+        finally
+        {
+            _picking = false;
+            PageGames.PickBtn.Content = oldLabel;
+            PageGames.PickBtn.IsEnabled = true;
+        }
     }
 
     private void BrowseGame()
@@ -663,7 +672,7 @@ public partial class MainWindow
         if (ask.ShowDialog(this) != true) return;
         if (ask.FileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) AddGame(ask.FileName, GameName.OfFile(ask.FileName), GameMatch.FamilyOf(ask.FileName));
         else if (GameShortcut.Follow(ask.FileName, GameShortcut.SteamFolder()) is { } found) AddGame(found.Path, found.Name ?? GameName.OfFile(found.Path), GameMatch.FamilyOf(found.Path));
-        else Notices.Show("games", NoticeKind.Warning, "That shortcut doesn't lead to a program BaseDeck can recognise. Start the game and use \"Add the game I'm playing\".", ("OK", () => Notices.Remove("games")));
+        else Notices.Show("games", NoticeKind.Warning, "That shortcut doesn't lead to a program BaseDeck can recognize. Start the game and use \"Add the game I'm playing\".", ("OK", () => Notices.Remove("games")));
     }
 
     internal GameProfile AddGame(string path, string name, string? package = null)

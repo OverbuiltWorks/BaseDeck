@@ -698,7 +698,7 @@ internal static class Chance
 
         // ---- Any control at all --------------------------------------------------------------------------
 
-        private static readonly string[] NotThese = ["OutputBtn", "SoundSettingsBtn", "SettingsBtn", "InstallBtn", "DemoBtn", "ProblemBtn", "LicenceBtn", "NoticesBtn", "ImportBtn", "BlindBtn", "PickBtn", "BrowseBtn", "PopupCheck"];
+        private static readonly string[] NotThese = ["OutputBtn", "SoundSettingsBtn", "SettingsBtn", "InstallBtn", "DemoBtn", "ProblemBtn", "LicenceBtn", "NoticesBtn", "ImportBtn", "BlindBtn", "PickBtn", "BrowseBtn", "PopupCheck", "ExitAppBtn", "CancelImportBtn", "StartupRetryBtn", "DialRetryBtn"];
 
         private static IEnumerable<DependencyObject> All(DependencyObject o)
         {

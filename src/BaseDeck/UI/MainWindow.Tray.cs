@@ -1,3 +1,4 @@
+using System.Windows.Threading;
 using BaseDeck.Device;
 using Forms = System.Windows.Forms;
 
@@ -8,19 +9,97 @@ public partial class MainWindow
 {
     private readonly BatteryAlert _batteryAlert = new();
     private bool _flyoutWasOpen;
+    private DispatcherTimer? _trayClickTimer;
 
     private void CreateTray()
     {
         _tray = new Forms.NotifyIcon { Icon = TrayIcon.Create(), Text = "BaseDeck", Visible = true };
         var menu = new Forms.ContextMenuStrip();
-        menu.Opening += (_, e) => { FillTrayMenu(menu.Items); e.Cancel = false; };
+        menu.Opening += (_, e) => { FillTrayMenu(menu.Items); ApplyTrayMenuTheme(menu); e.Cancel = false; };
+        ApplyTrayMenuTheme(menu);
         FillTrayMenu(menu.Items);
+        Theme.Changed += UpdateTrayMenuTheme;
         _tray.ContextMenuStrip = menu;
+        _trayClickTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Clamp(Forms.SystemInformation.DoubleClickTime / 2, 180, 250)) };
+        _trayClickTimer.Tick += (_, _) => { _trayClickTimer.Stop(); if (!_exiting) ShowFlyout(); };
         // Pressing the icon takes the focus from the pop-up, which hides it: then the click means "close", not "open again".
         _tray.MouseDown += (_, _) => _flyoutWasOpen = _flyout is { } f && (f.IsVisible || f.JustHidden);
-        _tray.MouseClick += (_, a) => { if (a.Button == Forms.MouseButtons.Left && !_flyoutWasOpen) ShowFlyout(); };
-        _tray.MouseDoubleClick += (_, a) => { if (a.Button == Forms.MouseButtons.Left) ShowFromTray(); };
+        _tray.MouseClick += (_, a) =>
+        {
+            if (a.Button != Forms.MouseButtons.Left || _flyoutWasOpen) return;
+            _trayClickTimer.Stop();
+            _trayClickTimer.Start();
+        };
+        _tray.MouseDoubleClick += (_, a) =>
+        {
+            if (a.Button != Forms.MouseButtons.Left) return;
+            _trayClickTimer.Stop();
+            if (_flyout is { IsVisible: true }) _flyout.Hide();
+            ShowFromTray();
+        };
         ShowTrayText();
+    }
+
+    private void UpdateTrayMenuTheme()
+    {
+        if (_tray?.ContextMenuStrip is { } menu) ApplyTrayMenuTheme(menu);
+    }
+
+    private static void ApplyTrayMenuTheme(Forms.ContextMenuStrip menu)
+    {
+        if (Theme.HighContrast)
+        {
+            menu.RenderMode = Forms.ToolStripRenderMode.System;
+            menu.ResetBackColor();
+            menu.ResetForeColor();
+            foreach (Forms.ToolStripItem item in menu.Items) item.ResetForeColor();
+            return;
+        }
+        menu.Renderer = DarkTrayRenderer.Instance;
+        menu.BackColor = DarkTrayColors.Back;
+        menu.ForeColor = DarkTrayColors.Text;
+        foreach (Forms.ToolStripItem item in menu.Items)
+            item.ForeColor = item.Enabled ? DarkTrayColors.Text : DarkTrayColors.Disabled;
+    }
+
+    private sealed class DarkTrayColors : Forms.ProfessionalColorTable
+    {
+        public static readonly System.Drawing.Color Back = System.Drawing.Color.FromArgb(0x2B, 0x2F, 0x38);
+        public static readonly System.Drawing.Color Border = System.Drawing.Color.FromArgb(0x3A, 0x40, 0x4B);
+        public static readonly System.Drawing.Color Hover = System.Drawing.Color.FromArgb(0x28, 0x60, 0xCC);
+        public static readonly System.Drawing.Color Text = System.Drawing.Color.FromArgb(0xE8, 0xEA, 0xED);
+        public static readonly System.Drawing.Color Disabled = System.Drawing.Color.FromArgb(0x8B, 0x93, 0xA1);
+
+        public override System.Drawing.Color ToolStripDropDownBackground => Back;
+        public override System.Drawing.Color ImageMarginGradientBegin => Back;
+        public override System.Drawing.Color ImageMarginGradientMiddle => Back;
+        public override System.Drawing.Color ImageMarginGradientEnd => Back;
+        public override System.Drawing.Color MenuBorder => Border;
+        public override System.Drawing.Color MenuItemBorder => Hover;
+        public override System.Drawing.Color MenuItemSelected => Hover;
+        public override System.Drawing.Color MenuItemSelectedGradientBegin => Hover;
+        public override System.Drawing.Color MenuItemSelectedGradientEnd => Hover;
+        public override System.Drawing.Color SeparatorDark => Border;
+        public override System.Drawing.Color SeparatorLight => Back;
+        public override System.Drawing.Color CheckBackground => Hover;
+        public override System.Drawing.Color CheckSelectedBackground => Hover;
+    }
+
+    private sealed class DarkTrayRenderer() : Forms.ToolStripProfessionalRenderer(new DarkTrayColors())
+    {
+        public static readonly DarkTrayRenderer Instance = new();
+        protected override void OnRenderItemText(Forms.ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = !e.Item.Enabled ? DarkTrayColors.Disabled : e.Item.Selected ? System.Drawing.Color.White : DarkTrayColors.Text;
+            base.OnRenderItemText(e);
+        }
+        protected override void OnRenderItemCheck(Forms.ToolStripItemImageRenderEventArgs e)
+        {
+            var r = e.ImageRectangle;
+            using var pen = new System.Drawing.Pen(System.Drawing.Color.White, 1.8f);
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            e.Graphics.DrawLines(pen, [new(r.Left + 3, r.Top + r.Height / 2), new(r.Left + r.Width / 2 - 1, r.Bottom - 4), new(r.Right - 3, r.Top + 4)]);
+        }
     }
 
     /// <summary>The menu does with a right-click, or from the keyboard, what is needed most without opening anything.</summary>
@@ -72,7 +151,7 @@ public partial class MainWindow
             Add("Voice processing for other programs", voice.On, true, ToggleVoice);
             return true;
         }
-        void AddExit() => Add(_settings.Voice.On ? "Exit (others stop hearing you)" : "Exit", false, true, () => (System.Windows.Application.Current as App)?.Quit());
+        void AddExit() => Add(_settings.Voice.On ? "Exit BaseDeck (stops mic routing)" : "Exit", false, true, () => (System.Windows.Application.Current as App)?.Quit());
     }
 
     internal string TrayText()

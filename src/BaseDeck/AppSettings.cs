@@ -44,6 +44,9 @@ public sealed class AppSettings
     public List<GameProfile> Games { get; set; } = new();
     /// <summary>An EQ made while playing, until the user has said whether to keep it.</summary>
     public MadeEq? MadeInGame { get; set; }
+    /// <summary>Last main window position and size; null until the user moves or resizes the window.</summary>
+    public WindowBounds? Window { get; set; }
+    public sealed class WindowBounds { public double Left { get; set; } public double Top { get; set; } public double Width { get; set; } public double Height { get; set; } public bool Maximized { get; set; } }
 
     private static string FilePath => Path.Combine(AppEnv.DataDir, "settings.json");
 

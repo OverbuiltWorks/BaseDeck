@@ -1,6 +1,9 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using BaseDeck.Audio;
 using BaseDeck.Device;
@@ -13,9 +16,20 @@ namespace BaseDeck.UI;
 // The base station: connecting, following its state, writing, saving, and everything that can interrupt that.
 public partial class MainWindow
 {
+    /// <summary>Total shared budget across mix-dial restore, EQ/game flush, and screen care during sleep/shutdown (well under Windows' 2 s limit).</summary>
+    internal const int SleepTeardownBudgetMs = 1200;
+
     [Flags] internal enum PauseReason { None = 0, Sleep = 1, OtherUser = 2 }
     private bool _paused;          // has let go of everything, for one of these reasons
     private PauseReason _pausedFor;
+    private Task _pauseTask = Task.CompletedTask;
+    private int _resumeSeq;
+    private DateTime _wakingUntil;
+    private IntPtr _suspendNotifyHandle;
+    private IntPtr _deviceNotifyHandle;
+    private HwndSource? _hwndSource;
+    private readonly DispatcherTimer _usbChangeDebounce = new() { Interval = TimeSpan.FromMilliseconds(220) };
+    private bool _restoring;
     private bool _headsetOn;
     private bool? _ggRunning;
     private bool _ggNoticeDismissed;
@@ -44,13 +58,17 @@ public partial class MainWindow
         try
         {
             dev = await Task.Run(_services.OpenStation);
+            if (_exiting || _paused) { dev?.Dispose(); return; }
             if (dev == null)
             {
                 if (await ConnectModelAsync()) return;
+                if (_exiting || _paused) return;
                 _wasAbsent = true;
+                // Right after wake, give USB enumeration a short grace window so ConnDot doesn't flash Amber -> Red -> Green.
+                if (Clock < _wakingUntil) { ShowConnection("Warn", "Reconnecting…"); return; }
                 // A cable that was pulled out for a moment needs no advice; one that isn't there at the start does.
                 _absentSince ??= _everConnected ? Clock : DateTime.MinValue;
-                if (!_exiting) ShowDisconnected(notice: Clock - _absentSince > TimeSpan.FromSeconds(10) ? HowToConnect : null, kind: NoticeKind.Info);
+                if (!_exiting && !_paused) ShowDisconnected(notice: Clock - _absentSince > TimeSpan.FromSeconds(10) ? HowToConnect : null, kind: NoticeKind.Info);
                 return;
             }
             if (_exiting || _paused) { dev.Dispose(); return; }
@@ -63,22 +81,23 @@ public partial class MainWindow
                 _wasAbsent = false;
                 ShowConnection("Warn", "Base station is starting…");
                 await Task.Delay(_services.StartTime);
-                if (_exiting || _dev != dev) return;
+                if (_exiting || _paused || _dev != dev) return;
             }
 
             // Only listen until the replies have proved to be what this app expects.
             var state = await dev.ReadStateAsync();
-            if (_exiting || _dev != dev) return;
+            if (_exiting || _paused || _dev != dev) return;
             if (dev.ReadOnlyReason != null && (++_unanswered < 3 || !state.Responding))
             {
                 // No answer, or half of one: normal for a few seconds after it gets power.
                 LetGo(dev);
-                if (_unanswered < 3) ShowDisconnected("Base station is starting…");
+                if (_unanswered < 3) ShowDisconnected("Base station is starting…", dot: "Warn");
                 else ShowDisconnected("Base station isn't answering", "The base station is plugged in but isn't answering. Unplug its USB cable, wait a few seconds and plug it back in.");
                 return;
             }
             _unanswered = 0;
             _absentSince = null;
+            _wakingUntil = DateTime.MinValue;
             _everConnected = true;
             Notices.Remove("connection");
             if (dev.ReadOnlyReason == null && (_backup = HeadsetBackup.Keep(dev.ProductId, state, _backup)) == null) RefreshSoon(2000);
@@ -86,7 +105,7 @@ public partial class MainWindow
             if (dev.ReadOnlyReason == null) // before a game or the page takes "no EQ" for what the user has chosen
             {
                 if (_settings.ComparingWithoutEq && state.EqPreset == 0 && await RunDevice(d => d.SelectEqPresetAsync(StationProtocol.CustomSlot), save: false)) state.EqPreset = StationProtocol.CustomSlot;
-                if (_exiting || _dev != dev) return;
+                if (_exiting || _paused || _dev != dev) return;
             }
             ShowState(state);
             if (state.SettingsPending) RefreshWhenLinked();
@@ -98,21 +117,21 @@ public partial class MainWindow
             _blindTries = 0;
             await EndBlindTestAsync();
             await CheckGgAsync();
-            if (_exiting || _dev != dev) return;
+            if (_exiting || _paused || _dev != dev) return;
             ScreenConnected();
             await SettleDialAsync(state.SonarModeOn);
         }
         catch (StationUnavailableException ex)
         {
             if (dev != null && _dev == dev) LetGo(dev);
-            if (!_exiting) ShowDisconnected("Base station is in use", ex.Message + " Close SteelSeries GG and other headset tools; BaseDeck keeps trying.");
+            if (!_exiting && !_paused) ShowDisconnected("Base station is in use", ex.Message + " Close SteelSeries GG and other headset tools; BaseDeck keeps trying.");
         }
         catch (Exception ex)
         {
             // Pulled out halfway through is normal; the reconnect timer tries again.
             if (ex is not (OperationCanceledException or ObjectDisposedException or System.IO.IOException)) App.Log(ex);
             if (dev != null && _dev == dev) LetGo(dev);
-            if (!_exiting) ShowDisconnected();
+            if (!_exiting && !_paused) ShowDisconnected();
         }
         finally { _connecting = false; }
         if (_heardWhileConnecting) RefreshSoon(); // it may have been after the reading
@@ -127,7 +146,7 @@ public partial class MainWindow
 
     private void OnDisconnected(NovaProDevice dev)
     {
-        if (_exiting || _dev != dev) return;
+        if (_exiting || _paused || _dev != dev) return;
         LetGo(dev);
         _wasAbsent = true; // if it comes back, it has just started
         ShowDisconnected();
@@ -138,7 +157,7 @@ public partial class MainWindow
         "Bluetooth or a cable from the headset alone isn't enough. Other Arctis Nova headsets are shown as well, but nothing on them is changed yet.";
 
 
-    private void ShowDisconnected(string status = "Base station not found", string? notice = null, NoticeKind kind = NoticeKind.Warning)
+    private void ShowDisconnected(string status = "Base station not found", string? notice = null, NoticeKind kind = NoticeKind.Warning, string dot = "Bad")
     {
         GameUnplugged();
         _headsetOn = false;
@@ -148,7 +167,7 @@ public partial class MainWindow
         _unsavedWhenGone |= _saves.Pending; // this runs again with every try to connect
         _saves.Forget(); // unsaved changes may have gone with the power; if not, they are saved after connecting
         _saveTimer.Stop();
-        ShowConnection("Bad", status);
+        ShowConnection(dot, status);
         if (notice != null) Notices.Show("connection", kind, notice); else Notices.Remove("connection");
         _connectionAdvice = notice;
         AskDial(false);
@@ -300,7 +319,7 @@ public partial class MainWindow
     private void ShowBackup()
     {
         // Half of them live in the headset and would be lost on one that is off.
-        RestoreBtn.IsEnabled = CanRestore;
+        RestoreBtn.IsEnabled = CanRestore && !_restoring;
         BackupText.Text = _backup == null
             ? "The headset's settings are backed up the first time it connects, before BaseDeck changes anything."
             : _backup.Unwritten is { } why ? $"The headset's old settings couldn't be backed up yet: {why}"
@@ -311,7 +330,7 @@ public partial class MainWindow
 
     private async void OnRestore(object sender, RoutedEventArgs e)
     {
-        if (_backup is not { } b) return;
+        if (_backup is not { } b || _restoring) return;
         if (!Prompt.Confirm(this, "Put old settings back", $"Put back the EQ, output gain, noise control, microphone, light, power, dial and base station settings the headset had on {b.Taken:d MMMM yyyy}?\n\n" +
                 "The volume and your presets stay as they are." +
                 (b.Changes(StationSetting.WirelessMode, _station) ? "\n\nThe wireless mode changes too, so the sound may drop out for a moment." : ""),
@@ -321,25 +340,38 @@ public partial class MainWindow
 
     internal async Task RestoreBackupAsync()
     {
-        if (_backup is not { } b || !CanRestore) return;
-        var before = _settings.EqBeforeBlindTest;
-        _settings.EqBeforeBlindTest = null; // putting that back meanwhile would undo some of this
-        if (!await RunDevice(d => b.RestoreAsync(d))) { _settings.EqBeforeBlindTest ??= before; return; }
-        if (before != null) _settings.Save();
-        ForgetGame();
-        _comparing = false; // what was restored is what stays
-        if (b.WindowsMicLevel is float level) _micLevel.SetScalar(level);
-        if (b.ChatMix is bool mix)
+        if (_backup is not { } b || !CanRestore || _restoring) return;
+        _restoring = true;
+        object oldLabel = RestoreBtn.Content;
+        RestoreBtn.IsEnabled = false;
+        RestoreBtn.Content = "Restoring…";
+        try
         {
-            // Without the mix: back to not having been asked, rather than to undoing GG's setting unasked.
-            _settings.Dial = mix ? "chatmix" : _settings.Dial == "chatmix" ? null : _settings.Dial;
-            ForgetMixDial();
-            _settings.Save();
-            ShowDial(mix);
-            AskDial(false);
+            var before = _settings.EqBeforeBlindTest;
+            _settings.EqBeforeBlindTest = null; // putting that back meanwhile would undo some of this
+            if (!await RunDevice(d => b.RestoreAsync(d))) { _settings.EqBeforeBlindTest ??= before; return; }
+            if (before != null) _settings.Save();
+            ForgetGame();
+            _comparing = false; // what was restored is what stays
+            if (b.WindowsMicLevel is float level) _micLevel.SetScalar(level);
+            if (b.ChatMix is bool mix)
+            {
+                // Without the mix: back to not having been asked, rather than to undoing GG's setting unasked.
+                _settings.Dial = mix ? "chatmix" : _settings.Dial == "chatmix" ? null : _settings.Dial;
+                ForgetMixDial();
+                _settings.Save();
+                ShowDial(mix);
+                AskDial(false);
+            }
+            await RefreshStateAsync();
+            Notices.Show("backup", NoticeKind.Info, "The headset's old settings are back.", ("OK", () => Notices.Remove("backup")));
         }
-        await RefreshStateAsync();
-        Notices.Show("backup", NoticeKind.Info, "The headset's old settings are back.", ("OK", () => Notices.Remove("backup")));
+        finally
+        {
+            _restoring = false;
+            RestoreBtn.Content = oldLabel;
+            ShowBackup();
+        }
     }
 
     // ---- Following the hardware ----------------------------------------------------------------
@@ -410,7 +442,15 @@ public partial class MainWindow
         foreach (var c in new UIElement[] { SmCustom, SmFlat, SmBass, SmFocus, SmSmiley, GainLow, GainHigh, DialVolume, DialMix }) c.IsEnabled = station;
         foreach (var c in new UIElement[] { NcOff, NcTr, NcAnc, MicSlider, St0, St1, St2, St3, LedSlider, AutoOffSlider }) c.IsEnabled = headset;
         ShowMicMuted();
-        ApplyStatus.Text = _dev == null ? "Not connected: presets and sliders can be tried, but nothing is sent." : station ? "" : "Read-only";
+        ApplyStatus.Text = BaseApplyStatus;
+        _transientStatus = null;
+        _statusRevert.Stop();
+        DeviceDisabledNote.Text = _dev == null || !_hs.Station
+            ? "Connect your base station via USB to change device settings."
+            : _dev.ReadOnlyReason != null ? "Connected in read-only mode. Device settings cannot be changed."
+            : !_headsetOn ? "Turn the headset on to change noise control, microphone, and power settings."
+            : "";
+        DeviceDisabledNote.Visibility = DeviceDisabledNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         ShowBackup();
         if (!station) _comparing = false;
         ShowStation();
@@ -725,7 +765,84 @@ public partial class MainWindow
         if (!await RunDevice(d => d.SaveAsync(), save: false) && _dev != null) ScheduleSave(); // try again after the usual gap
     }
 
-    // ---- Sleep and other Windows users -----------------------------------------------------------
+    // ---- Sleep, Modern Standby S0ix, USB hotplug, and other Windows users -----------------------
+
+    private const int WM_POWERBROADCAST = 0x0218;
+    private const int WM_DEVICECHANGE = 0x0219;
+    internal const int PBT_APMSUSPEND = 0x0004;
+    internal const int PBT_APMRESUMESUSPEND = 0x0007;
+    internal const int PBT_APMRESUMEAUTOMATIC = 0x0012;
+    internal const int DBT_DEVNODES_CHANGED = 0x0007;
+    internal const int DBT_DEVICEARRIVAL = 0x8000;
+    internal const int DBT_DEVICEREMOVECOMPLETE = 0x8004;
+    private const uint DEVICE_NOTIFY_WINDOW_HANDLE = 0x00000000;
+    private const int DBT_DEVTYP_DEVICEINTERFACE = 5;
+    private static readonly Guid GuidDevInterfaceHid = new("4D1E55B2-F16F-11CF-88CB-001111000030");
+
+    private void RegisterNativeNotifications()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        _hwndSource = HwndSource.FromHwnd(hwnd);
+        _hwndSource?.AddHook(WndProc);
+        try
+        {
+            if (_suspendNotifyHandle == IntPtr.Zero)
+                _suspendNotifyHandle = RegisterSuspendResumeNotification(hwnd, DEVICE_NOTIFY_WINDOW_HANDLE);
+        }
+        catch (EntryPointNotFoundException) { }
+        try
+        {
+            if (_deviceNotifyHandle == IntPtr.Zero)
+            {
+                var filter = new DEV_BROADCAST_DEVICEINTERFACE
+                {
+                    dbcc_size = Marshal.SizeOf<DEV_BROADCAST_DEVICEINTERFACE>(),
+                    dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE,
+                    dbcc_classguid = GuidDevInterfaceHid,
+                };
+                _deviceNotifyHandle = RegisterDeviceNotification(hwnd, ref filter, DEVICE_NOTIFY_WINDOW_HANDLE);
+            }
+        }
+        catch (EntryPointNotFoundException) { }
+    }
+
+    internal bool HasSuspendResumeNotification => _suspendNotifyHandle != IntPtr.Zero;
+    internal bool HasDeviceNotification => _deviceNotifyHandle != IntPtr.Zero;
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_POWERBROADCAST) HandlePowerBroadcast(wParam.ToInt32());
+        else if (msg == WM_DEVICECHANGE) HandleDeviceChange(wParam.ToInt32());
+        return IntPtr.Zero;
+    }
+
+    /// <summary>Handles S3 and Modern Standby S0ix suspend/resume broadcasts without blocking the message loop.</summary>
+    internal void HandlePowerBroadcast(int eventType)
+    {
+        if (eventType == PBT_APMSUSPEND)
+            Dispatcher.BeginInvoke(() => _ = PauseAsync("The PC is going to sleep", PauseReason.Sleep));
+        else if (eventType is PBT_APMRESUMEAUTOMATIC or PBT_APMRESUMESUSPEND)
+            Dispatcher.BeginInvoke(() => _ = OnPowerResumeAsync());
+    }
+
+    /// <summary>Handles WM_DEVICECHANGE for instant USB replug/unplug detection (debounced across hub bursts).</summary>
+    internal void HandleDeviceChange(int eventType)
+    {
+        if (_exiting || _paused) return;
+        if (eventType is DBT_DEVICEARRIVAL or DBT_DEVICEREMOVECOMPLETE or DBT_DEVNODES_CHANGED)
+        {
+            _usbChangeDebounce.Stop();
+            _usbChangeDebounce.Start();
+        }
+    }
+
+    private void HandleUsbChange()
+    {
+        if (_exiting || _paused) return;
+        if (_model != null) _ = WatchPortsAsync(force: true);
+        else if (_dev == null && !_connecting) _ = ConnectAsync();
+    }
 
     private void WatchSystem()
     {
@@ -737,30 +854,61 @@ public partial class MainWindow
     {
         SystemEvents.PowerModeChanged -= OnPowerMode;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
+        _usbChangeDebounce.Stop();
+        if (_hwndSource != null) { _hwndSource.RemoveHook(WndProc); _hwndSource = null; }
+        if (_suspendNotifyHandle != IntPtr.Zero) { UnregisterSuspendResumeNotification(_suspendNotifyHandle); _suspendNotifyHandle = IntPtr.Zero; }
+        if (_deviceNotifyHandle != IntPtr.Zero) { UnregisterDeviceNotification(_deviceNotifyHandle); _deviceNotifyHandle = IntPtr.Zero; }
     }
 
     private void OnPowerMode(object sender, PowerModeChangedEventArgs e)
     {
-        // At once, not queued: Windows waits for this to return, but not for what is done later.
-        if (e.Mode == PowerModes.Suspend) Dispatcher.Invoke(() => Pause("The PC is going to sleep", PauseReason.Sleep));
-        else if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _ = ResumeAsync(2000, PauseReason.Sleep));
+        // Never block SystemEvents with Dispatcher.Invoke: modal dialogs deadlock and Windows caps suspend at 2 s.
+        if (e.Mode == PowerModes.Suspend) Dispatcher.BeginInvoke(() => _ = PauseAsync("The PC is going to sleep", PauseReason.Sleep));
+        else if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => _ = OnPowerResumeAsync());
+    }
+
+    internal async Task OnPowerResumeAsync(int settleMs = 2000)
+    {
+        if (_exiting) return;
+        if (_paused)
+        {
+            await ResumeAsync(settleMs, PauseReason.Sleep);
+            return;
+        }
+        // Modern Standby S0ix can wake without a preceding suspend: probe stale handles or Poll == null headsets (e.g., Nova 5).
+        if (_model is { } m && m.Model.Family.Poll == null) await ProbeModelOnResumeAsync(m);
+        else if (_dev is { } d) await d.ProbeOnResumeAsync();
     }
 
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
     {
         if (e.Reason is SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect)
-            Dispatcher.BeginInvoke(() => Pause("Another Windows user is using this PC"));
+            Dispatcher.BeginInvoke(() => _ = PauseAsync("Another Windows user is using this PC"));
         else if (e.Reason is SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect)
             Dispatcher.BeginInvoke(() => _ = ResumeAsync(500));
         else if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.SessionUnlock)
             Dispatcher.BeginInvoke(() => SetLocked(e.Reason == SessionSwitchReason.SessionLock));
     }
 
-    /// <summary>Before letting go: end a game's profile, send a curve that was about to go out, and save. Waits a second at most.</summary>
-    private void FinishWriting(NovaProDevice dev)
+    private sealed record TeardownPlan(
+        bool GiveMixDial,
+        Func<NovaProDevice, CancellationToken, Task>? Back,
+        AppSettings.EqBefore? Tried,
+        double[]? Eq,
+        bool Comparing,
+        bool Save,
+        bool GameEq,
+        bool NeedsScreen,
+        bool DarkScreen)
     {
-        if (_mixDialSent == dev) _screen.MayHaveRedrawn(); // it may show what the dial does
-        GiveMixDialBack(dev);
+        public bool HasWrite => Save || Comparing || Back != null || Tried != null;
+        public bool HasWork => GiveMixDial || HasWrite || NeedsScreen;
+    }
+
+    /// <summary>Snapshot pending dial, EQ/game, and screen actions on the UI thread before letting go of the base station.</summary>
+    private TeardownPlan PrepareTeardown(NovaProDevice dev, bool pcGoesOff)
+    {
+        bool giveMixDial = TakeMixDialForTeardown(dev);
         var back = BackFromGame();
         var eq = !GameHasEq && _hs.Station && (_eqDebounce.IsEnabled || _applyingEq) ? (double[])_gains.Clone() : null;
         bool comparing = _comparing && !GameHasEq, save = eq != null || _saves.Pending || _toSave > 0;
@@ -771,34 +919,114 @@ public partial class MainWindow
         var tried = eq == null && !gameEq ? BeforeBlindTest : null;
         _eqDebounce.Stop();
         _comparing = false;
-        if (!save && !comparing && back == null && tried == null) return;
-        _saves.Forget();
-        _screen.MayHaveRedrawn();
-        if (eq != null) _backup?.BeforeEqWrite(dev.ProductId);
+        bool hasWrite = save || comparing || back != null || tried != null;
+        if (hasWrite)
+        {
+            _saves.Forget();
+            _screen.MayHaveRedrawn();
+            if (eq != null) _backup?.BeforeEqWrite(dev.ProductId);
+        }
+        var (needsScreen, darkScreen) = PrepareScreenTeardown(dev, pcGoesOff);
+        return new(giveMixDial, back, tried, eq, comparing, save, gameEq, needsScreen, darkScreen);
+    }
+
+    private static async Task<(bool WroteOk, bool ScreenOk)> RunTeardownAsync(NovaProDevice dev, TeardownPlan plan, int budgetMs)
+    {
+        if (!plan.HasWork) return (false, false);
+        using var cts = new CancellationTokenSource(budgetMs);
+        var ct = cts.Token;
+        bool wroteOk = false, screenOk = false;
         try
         {
-            bool done = Task.Run(async () =>
+            if (plan.GiveMixDial) await dev.SetDialAsync(false, ct).ConfigureAwait(false);
+            if (plan.HasWrite)
             {
-                if (back != null) await back(dev);
-                if (tried != null)
+                if (plan.Back != null) await plan.Back(dev, ct).ConfigureAwait(false);
+                if (plan.Tried != null)
                 {
-                    await dev.SetCustomEqAsync(tried.Gains!);
-                    if (tried.Slot is int slot and >= 0 and <= StationProtocol.LastSlot and not StationProtocol.CustomSlot) await dev.SelectEqPresetAsync(slot);
+                    await dev.SetCustomEqAsync(plan.Tried.Gains!, ct).ConfigureAwait(false);
+                    if (plan.Tried.Slot is int slot and >= 0 and <= StationProtocol.LastSlot and not StationProtocol.CustomSlot)
+                        await dev.SelectEqPresetAsync(slot, ct).ConfigureAwait(false);
                 }
-                if (eq != null) await dev.SetCustomEqAsync(eq);
-                else if (comparing && tried == null) await dev.SelectEqPresetAsync(StationProtocol.CustomSlot);
-                if (save) await dev.SaveAsync();
-            }).Wait(1000);
-            if (done) KeepComparing();
-            if (done && back != null) GameIsBack();
-            if (done && save) SavedInGame();
-            if (done && !_blindTest && (tried != null || eq != null || gameEq) && _settings.EqBeforeBlindTest != null)
+                if (plan.Eq != null) await dev.SetCustomEqAsync(plan.Eq, ct).ConfigureAwait(false);
+                else if (plan.Comparing && plan.Tried == null) await dev.SelectEqPresetAsync(StationProtocol.CustomSlot, ct).ConfigureAwait(false);
+                if (plan.Save) await dev.SaveAsync(ct).ConfigureAwait(false);
+                wroteOk = true;
+            }
+            if (plan.NeedsScreen)
+            {
+                if (plan.DarkScreen) await dev.BlackScreenAsync(ct).ConfigureAwait(false);
+                else await dev.GiveScreenBackAsync(ct).ConfigureAwait(false);
+                screenOk = true;
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            if (plan.NeedsScreen && !screenOk) App.Log("The base station didn't finish within the suspend budget.");
+        }
+        catch (Exception e) { LogUnlessGone(e); }
+        return (wroteOk, screenOk);
+    }
+
+    private void CompleteTeardown(TeardownPlan plan, (bool WroteOk, bool ScreenOk) result)
+    {
+        if (result.WroteOk)
+        {
+            KeepComparing();
+            if (plan.Back != null) GameIsBack();
+            if (plan.Save) SavedInGame();
+            if (!_blindTest && (plan.Tried != null || plan.Eq != null || plan.GameEq) && _settings.EqBeforeBlindTest != null)
             {
                 _settings.EqBeforeBlindTest = null;
                 _settings.Save();
             }
         }
+        if (result.ScreenOk && plan.NeedsScreen && !plan.DarkScreen) ScreenCare.NoteBack();
+    }
+
+    /// <summary>Synchronous teardown for process exit / test calls, capped to one shared ~1.2 s budget.</summary>
+    private void RunTeardownSync(NovaProDevice dev, bool pcGoesOff, int budgetMs = SleepTeardownBudgetMs)
+    {
+        var plan = PrepareTeardown(dev, pcGoesOff);
+        if (!plan.HasWork) return;
+        try
+        {
+            var work = Task.Run(() => RunTeardownAsync(dev, plan, budgetMs));
+            _ = work.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            if (work.Wait(budgetMs + 150)) CompleteTeardown(plan, work.Result);
+            else App.Log("The base station didn't answer within the teardown budget.");
+        }
         catch (AggregateException e) { LogUnlessGone(e.GetBaseException()); }
+    }
+
+    /// <summary>Async sleep/session pause: never blocks SystemEvents or the UI thread, shares a ~1.2 s teardown budget.</summary>
+    internal async Task PauseAsync(string why, PauseReason reason = PauseReason.OtherUser, int budgetMs = SleepTeardownBudgetMs)
+    {
+        _pausedFor |= reason;
+        if (_exiting || _paused) return;
+        _paused = true;
+        _resumeSeq++;
+        var dev = _dev;
+        _dev = null;
+        TeardownPlan? plan = dev != null ? PrepareTeardown(dev, pcGoesOff: reason == PauseReason.Sleep) : null;
+        LeaveModel();
+        ShowDisconnected(why, dot: "Warn");
+        StopBridge();
+        RunVoice();
+        if (dev == null) return;
+        var task = FinishPauseAsync(dev, plan!, budgetMs);
+        _pauseTask = task;
+        await task;
+    }
+
+    private async Task FinishPauseAsync(NovaProDevice dev, TeardownPlan plan, int budgetMs)
+    {
+        try
+        {
+            var result = await Task.Run(() => RunTeardownAsync(dev, plan, budgetMs));
+            if (!_exiting) CompleteTeardown(plan, result);
+        }
+        finally { dev.Dispose(); }
     }
 
     /// <summary>Let go of the headset, the volume keys and the pipe, so another user's BaseDeck can have them.</summary>
@@ -807,14 +1035,15 @@ public partial class MainWindow
         _pausedFor |= reason;
         if (_exiting || _paused) return;
         _paused = true;
+        _resumeSeq++;
         if (_dev is { } dev)
         {
-            FinishWriting(dev);
-            LeaveScreen(dev, pcGoesOff: reason == PauseReason.Sleep);
-            LetGo(dev);
+            _dev = null;
+            RunTeardownSync(dev, pcGoesOff: reason == PauseReason.Sleep);
+            dev.Dispose();
         }
         LeaveModel();
-        ShowDisconnected(why);
+        ShowDisconnected(why, dot: "Warn");
         StopBridge();
         RunVoice();
     }
@@ -825,11 +1054,32 @@ public partial class MainWindow
         if (reason == PauseReason.Sleep) _wasAbsent = true; // it may have restarted
         // The PC can wake up with another user at it.
         if (_exiting || !_paused || _pausedFor != PauseReason.None) return;
-        await Task.Delay(settleMs); // USB devices take a moment to come back
-        if (_exiting || !_paused || _pausedFor != PauseReason.None) return;
+        int seq = ++_resumeSeq;
+        // Clear "The PC is going to sleep" immediately on wake and avoid Amber -> Red -> Green flashes while USB enumerates.
+        ShowConnection("Warn", "Reconnecting…");
+        if (reason == PauseReason.Sleep) _wakingUntil = Clock + TimeSpan.FromSeconds(4);
+        await _pauseTask;
+        if (_exiting || !_paused || _pausedFor != PauseReason.None || seq != _resumeSeq) return;
+        if (settleMs > 0) await Task.Delay(settleMs); // USB devices take a moment to come back
+        if (_exiting || !_paused || _pausedFor != PauseReason.None || seq != _resumeSeq) return;
         _paused = false;
         StartBridge();
         RunVoice();
         await ConnectAsync();
     }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DEV_BROADCAST_DEVICEINTERFACE
+    {
+        public int dbcc_size;
+        public int dbcc_devicetype;
+        public int dbcc_reserved;
+        public Guid dbcc_classguid;
+        public char dbcc_name;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr RegisterSuspendResumeNotification(IntPtr hRecipient, uint flags);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool UnregisterSuspendResumeNotification(IntPtr handle);
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)] private static extern IntPtr RegisterDeviceNotification(IntPtr hRecipient, ref DEV_BROADCAST_DEVICEINTERFACE filter, uint flags);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool UnregisterDeviceNotification(IntPtr handle);
 }

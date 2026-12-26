@@ -121,10 +121,10 @@ public sealed partial class PresetLibrary
 
     /// <summary>Save pasted text as one of the user's presets, fetching it first when it is a Sonar link.</summary>
     /// <exception cref="FormatException">With a message for the user.</exception>
-    public static async Task<EqPreset> ImportAsync(PastedPreset p, string? name = null, HttpMessageHandler? handler = null)
+    public static async Task<EqPreset> ImportAsync(PastedPreset p, string? name = null, HttpMessageHandler? handler = null, CancellationToken ct = default)
     {
         name = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
-        if (p.Link != null) return ImportSonar(await FetchAsync(ShareLinkTarget(p.Link), handler), name);
+        if (p.Link != null) return ImportSonar(await FetchAsync(ShareLinkTarget(p.Link), handler, ct), name);
         name = NewName(name ?? p.Name ?? "Imported preset");
         return p.Gains != null ? SaveMine(UniqueMineName(name), p.Gains) : SaveMineParametric(name, ShareText.ToSonar(p.Bands!));
     }
@@ -134,10 +134,10 @@ public sealed partial class PresetLibrary
     /// The url parameter is base64 of a SteelSeries CDN address that serves the preset JSON.
     /// </summary>
     /// <exception cref="FormatException">With a message for the user.</exception>
-    public static async Task<EqPreset> ImportShareLinkAsync(string link, HttpMessageHandler? handler = null)
+    public static async Task<EqPreset> ImportShareLinkAsync(string link, HttpMessageHandler? handler = null, CancellationToken ct = default)
     {
         var address = ShareLinkTarget(link);
-        string json = await FetchAsync(address, handler);
+        string json = await FetchAsync(address, handler, ct);
         return ImportSonar(json);
     }
 
@@ -158,7 +158,7 @@ public sealed partial class PresetLibrary
 
     private static bool IsSteelSeries(Uri u) => u.Scheme == Uri.UriSchemeHttps && u.IsDefaultPort && u.Host.Equals(SteelSeriesCdnHost, StringComparison.OrdinalIgnoreCase);
 
-    private static async Task<string> FetchAsync(Uri address, HttpMessageHandler? handler)
+    private static async Task<string> FetchAsync(Uri address, HttpMessageHandler? handler, CancellationToken ct = default)
     {
         using var http = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 1 << 20 };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("BaseDeck");
@@ -166,7 +166,7 @@ public sealed partial class PresetLibrary
         {
             for (int hop = 0; hop < 3; hop++)
             {
-                using var r = await http.GetAsync(address);
+                using var r = await http.GetAsync(address, ct);
                 if ((int)r.StatusCode is >= 300 and < 400 && r.Headers.Location is { } to)
                 {
                     address = new Uri(address, to);
@@ -176,10 +176,11 @@ public sealed partial class PresetLibrary
                 if (r.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Gone)
                     throw new FormatException("This preset is no longer shared, or the link is incomplete.");
                 if (!r.IsSuccessStatusCode) throw new FormatException($"SteelSeries' preset server answered with an error ({(int)r.StatusCode}). Try again later.");
-                return await r.Content.ReadAsStringAsync();
+                return await r.Content.ReadAsStringAsync(ct);
             }
             throw new FormatException("The link doesn't lead anywhere.");
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         { throw new FormatException("SteelSeries' preset server can't be reached. Check the internet connection and try again.", e); }
     }

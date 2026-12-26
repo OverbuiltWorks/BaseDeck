@@ -86,8 +86,17 @@ public partial class MainWindow
 
     private void OnWindowKey(object sender, KeyEventArgs e)
     {
+        if (_welcome != null) return;
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key is (>= Key.D1 and <= Key.D5) or (>= Key.NumPad1 and <= Key.NumPad5))
+        {
+            int idx = e.Key >= Key.NumPad1 ? e.Key - Key.NumPad1 : e.Key - Key.D1;
+            var pages = Pages;
+            if (idx >= 0 && idx < pages.Length) { ShowPage(pages[idx].Tab); e.Handled = true; }
+            return;
+        }
         if (!PageHeadset.IsVisible) return; // these are all about the EQ controls: nothing may change where it can't be seen
         if (Keyboard.Modifiers == ModifierKeys.None && e.Key == Key.Escape && Search.IsKeyboardFocused && Search.Text.Length > 0) Search.Text = "";
+        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.Z && Keyboard.FocusedElement is not TextBox) OnRedo(this, e);
         else if (Keyboard.Modifiers != ModifierKeys.Control) return;
         else if (e.Key == Key.F) { Search.Focus(); Search.SelectAll(); }
         else if (e.Key == Key.S) OnSaveMine(this, e);

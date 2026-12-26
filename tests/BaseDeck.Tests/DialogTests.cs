@@ -197,8 +197,8 @@ internal static class DialogTests
         Check.True(Item(w, P(w, "Warm")).ContextMenu != menu, "each has its own: with the menu open, the list marks the presets whose menu that is");
         string Texts(EqPreset p) { w.FillPresetMenu(menu!, p); return string.Join(",", menu!.Items.Cast<MenuItem>().Select(i => (i.Header + " " + i.InputGestureText).Trim())); }
         void Choose(EqPreset p, int item) { w.FillPresetMenu(menu!, p); ((MenuItem)menu!.Items[item]).RaiseEvent(new(MenuItem.ClickEvent)); }
-        Check.Equal("_Share,_Favourite", Texts(P(w, "Warm")));
-        Check.Equal("_Rename… F2,_Share,_Favourite,_Delete… Del", Texts(P(w, "Mine")));
+        Check.Equal("_Share,_Favorite", Texts(P(w, "Warm")));
+        Check.Equal("_Rename… F2,_Share,_Favorite,_Delete… Del", Texts(P(w, "Mine")));
 
         // Right-clicking doesn't play it.
         var press = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Right) { RoutedEvent = UIElement.PreviewMouseRightButtonDownEvent };

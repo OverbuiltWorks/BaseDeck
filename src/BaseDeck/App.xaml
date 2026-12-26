@@ -70,7 +70,12 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Press}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Disabled}"/>
+                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Disabled}"/>
+                <Setter Property="Opacity" Value="0.65"/>
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -98,7 +103,12 @@
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource AccentFill}"/><Setter Property="Foreground" Value="{DynamicResource OnAccent}"/></Trigger>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.9"/></Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.78"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Disabled}"/>
+                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Disabled}"/>
+                <Setter Property="Opacity" Value="0.65"/>
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -150,12 +160,12 @@
       </Setter>
     </Style>
 
-    <!-- Favourite star (Segoe Fluent Icons; MDL2 on older Windows) -->
+    <!-- Favorite star (Segoe Fluent Icons; MDL2 on older Windows) -->
     <Style x:Key="StarToggle" TargetType="ToggleButton">
       <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="AutomationProperties.Name" Value="Favourite"/>
-      <Setter Property="ToolTip" Value="Favourite: show in the tray pop-up"/>
+      <Setter Property="AutomationProperties.Name" Value="Favorite"/>
+      <Setter Property="ToolTip" Value="Favorite: show in the tray pop-up"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ToggleButton">
@@ -187,7 +197,12 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Thumb">
-            <Ellipse Width="14" Height="14" Fill="{DynamicResource Knob}" Stroke="{DynamicResource Accent}" StrokeThickness="2"/>
+            <Ellipse x:Name="knob" Width="14" Height="14" Fill="{DynamicResource Knob}" Stroke="{DynamicResource Accent}" StrokeThickness="2"/>
+            <ControlTemplate.Triggers>
+              <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=Slider}}" Value="False">
+                <Setter TargetName="knob" Property="Stroke" Value="{DynamicResource Disabled}"/>
+              </DataTrigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -208,7 +223,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="Slider">
             <Grid Height="22">
-              <Border Height="4" CornerRadius="2" Background="{DynamicResource Track}" VerticalAlignment="Center"/>
+              <Border x:Name="trackBar" Height="4" CornerRadius="2" Background="{DynamicResource Track}" VerticalAlignment="Center"/>
               <Track x:Name="PART_Track">
                 <Track.DecreaseRepeatButton>
                   <RepeatButton Command="Slider.DecreaseLarge" Style="{StaticResource TrackBtn}"/>
@@ -220,7 +235,10 @@
               </Track>
             </Grid>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="trackBar" Property="Background" Value="{DynamicResource Disabled}"/>
+                <Setter Property="Opacity" Value="0.55"/>
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -231,7 +249,14 @@
     <Style x:Key="MixThumb" TargetType="Thumb">
       <Setter Property="Template">
         <Setter.Value>
-          <ControlTemplate TargetType="Thumb"><Ellipse Width="20" Height="20" Fill="{DynamicResource Knob}" Stroke="{DynamicResource Accent}" StrokeThickness="3"/></ControlTemplate>
+          <ControlTemplate TargetType="Thumb">
+            <Ellipse x:Name="knob" Width="20" Height="20" Fill="{DynamicResource Knob}" Stroke="{DynamicResource Accent}" StrokeThickness="3"/>
+            <ControlTemplate.Triggers>
+              <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=Slider}}" Value="False">
+                <Setter TargetName="knob" Property="Stroke" Value="{DynamicResource Disabled}"/>
+              </DataTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
@@ -247,7 +272,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="Slider">
             <Grid Height="28">
-              <Border Height="4" CornerRadius="2" Background="{DynamicResource Track}" VerticalAlignment="Center"/>
+              <Border x:Name="trackBar" Height="4" CornerRadius="2" Background="{DynamicResource Track}" VerticalAlignment="Center"/>
               <Border Width="2" Height="14" CornerRadius="1" Background="{DynamicResource Dim}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               <Track x:Name="PART_Track">
                 <Track.DecreaseRepeatButton>
@@ -262,7 +287,10 @@
               </Track>
             </Grid>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="trackBar" Property="Background" Value="{DynamicResource Disabled}"/>
+                <Setter Property="Opacity" Value="0.55"/>
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -283,7 +311,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="Slider">
             <Grid Width="24">
-              <Border Width="4" CornerRadius="2" Background="{DynamicResource Track}" HorizontalAlignment="Center"/>
+              <Border x:Name="trackBar" Width="4" CornerRadius="2" Background="{DynamicResource Track}" HorizontalAlignment="Center"/>
               <Border Width="10" Height="1" Background="{DynamicResource Dim}" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.6"/>
               <Track x:Name="PART_Track" Orientation="Vertical">
                 <Track.DecreaseRepeatButton>
@@ -295,6 +323,12 @@
                 <Track.Thumb><Thumb Style="{StaticResource ThumbStyle}"/></Track.Thumb>
               </Track>
             </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="trackBar" Property="Background" Value="{DynamicResource Disabled}"/>
+                <Setter Property="Opacity" Value="0.55"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -316,6 +350,11 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Disabled}"/>
+                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Disabled}"/>
+                <Setter Property="Opacity" Value="0.65"/>
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -343,7 +382,11 @@
                 <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource AccentFill}"/>
                 <Setter TargetName="tick" Property="Visibility" Value="Visible"/>
               </Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Disabled}"/>
+                <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Disabled}"/>
+                <Setter Property="Opacity" Value="0.65"/>
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -383,7 +426,10 @@
               </Popup>
             </Grid>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Disabled}"/>
+                <Setter Property="Opacity" Value="0.65"/>
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -443,7 +489,10 @@
                 <Setter TargetName="b" Property="Background" Value="{DynamicResource AccentFill}"/>
                 <Setter Property="Foreground" Value="{DynamicResource OnAccent}"/>
               </Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Disabled}"/>
+                <Setter Property="Opacity" Value="0.65"/>
+              </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -479,8 +528,9 @@
     </Style>
 
     <Style TargetType="ScrollBar">
-      <Setter Property="Width" Value="6"/>
-      <Setter Property="MinWidth" Value="6"/>
+      <Setter Property="Width" Value="10"/>
+      <Setter Property="MinWidth" Value="10"/>
+      <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ScrollBar">
@@ -488,7 +538,15 @@
               <Track.Thumb>
                 <Thumb>
                   <Thumb.Template>
-                    <ControlTemplate TargetType="Thumb"><Border Background="{DynamicResource Scroll}" CornerRadius="3"/></ControlTemplate>
+                    <ControlTemplate TargetType="Thumb">
+                      <Border Background="Transparent" Padding="1,0">
+                        <Border x:Name="pill" Background="{DynamicResource Scroll}" CornerRadius="4"/>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pill" Property="Background" Value="{DynamicResource Dim}"/></Trigger>
+                        <Trigger Property="IsDragging" Value="True"><Setter TargetName="pill" Property="Background" Value="{DynamicResource Dim}"/></Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
                   </Thumb.Template>
                 </Thumb>
               </Track.Thumb>
@@ -496,6 +554,37 @@
           </ControlTemplate>
         </Setter.Value>
       </Setter>
+      <Style.Triggers>
+        <Trigger Property="Orientation" Value="Horizontal">
+          <Setter Property="Width" Value="Auto"/>
+          <Setter Property="MinWidth" Value="0"/>
+          <Setter Property="Height" Value="10"/>
+          <Setter Property="MinHeight" Value="10"/>
+          <Setter Property="Template">
+            <Setter.Value>
+              <ControlTemplate TargetType="ScrollBar">
+                <Track x:Name="PART_Track" IsDirectionReversed="False">
+                  <Track.Thumb>
+                    <Thumb>
+                      <Thumb.Template>
+                        <ControlTemplate TargetType="Thumb">
+                          <Border Background="Transparent" Padding="0,1">
+                            <Border x:Name="pill" Background="{DynamicResource Scroll}" CornerRadius="4"/>
+                          </Border>
+                          <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="pill" Property="Background" Value="{DynamicResource Dim}"/></Trigger>
+                            <Trigger Property="IsDragging" Value="True"><Setter TargetName="pill" Property="Background" Value="{DynamicResource Dim}"/></Trigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Thumb.Template>
+                    </Thumb>
+                  </Track.Thumb>
+                </Track>
+              </ControlTemplate>
+            </Setter.Value>
+          </Setter>
+        </Trigger>
+      </Style.Triggers>
     </Style>
     </ResourceDictionary>
   </Application.Resources>

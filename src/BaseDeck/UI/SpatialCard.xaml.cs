@@ -229,11 +229,22 @@ public partial class SpatialCard : UserControl
     {
         StopPlaying();
         int seq = _playSeq;
-        var sounds = _sounds ?? await Task.Run(() =>
+        (byte[] Stereo, byte[] Around) sounds;
+        if (_sounds is { } cached) sounds = cached;
+        else
         {
-            var (stereo, surround) = BinauralDemo.Render();
-            return (Stereo: BinauralDemo.Wav(stereo), Around: BinauralDemo.Wav(surround));
-        });
+            StereoBtn.IsEnabled = AroundBtn.IsEnabled = false;
+            DemoText.Text = "Preparing audio sample…";
+            try
+            {
+                sounds = await Task.Run(() =>
+                {
+                    var (stereo, surround) = BinauralDemo.Render();
+                    return (Stereo: BinauralDemo.Wav(stereo), Around: BinauralDemo.Wav(surround));
+                });
+            }
+            finally { StereoBtn.IsEnabled = AroundBtn.IsEnabled = true; }
+        }
         if (seq != _playSeq || _services is not { } s || !IsVisible) return;
         _sounds = sounds;
         if (s.PlaySound?.Invoke(around ? sounds.Around : sounds.Stereo) == false)

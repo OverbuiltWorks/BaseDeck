@@ -21,6 +21,27 @@ internal static class Prompt
     public static bool Confirm(Window owner, string title, string question, string yes) =>
         Show(new ConfirmDialog(title, question, yes) { Owner = owner }) == true;
 
+    /// <summary>Dark-themed standalone info/warning dialog (safe fallback to MessageBox if WPF is not ready).</summary>
+    public static void Info(string message, string title = "BaseDeck", bool warning = false)
+    {
+        if (Application.Current == null)
+        {
+            MessageBox.Show(message, title, MessageBoxButton.OK, warning ? MessageBoxImage.Warning : MessageBoxImage.Information);
+            return;
+        }
+        var d = new MessageDialog(title, message, "OK", cancelLabel: null, primaryDefault: true, warning: warning);
+        Show(d);
+    }
+
+    /// <summary>Dark-themed standalone confirmation dialog (Enter/Esc cancels safely).</summary>
+    public static bool AskConfirm(string message, string title = "BaseDeck", string okLabel = "OK", string cancelLabel = "Cancel")
+    {
+        if (Application.Current == null)
+            return MessageBox.Show(message, title, MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
+        var d = new MessageDialog(title, message, okLabel, cancelLabel, primaryDefault: false, warning: false);
+        return Show(d) == true;
+    }
+
     /// <summary>What the two have in common. The first button is the one that does something.</summary>
     internal static void Build(Window w, string title, Button does, Button cancel, params UIElement[] content)
     {
@@ -90,5 +111,65 @@ internal sealed class ConfirmDialog : Window
         AutomationProperties.SetHelpText(No, question);
         Prompt.Build(this, title, Yes, No, new TextBlock { Text = question, TextWrapping = TextWrapping.Wrap, MaxWidth = 420, MinWidth = 240 });
         Loaded += (_, _) => No.Focus();
+    }
+}
+
+/// <summary>Standalone dark-themed message or confirmation window for installer/startup prompts.</summary>
+internal sealed class MessageDialog : Window
+{
+    internal readonly Button Ok = new();
+    internal readonly Button? Cancel;
+
+    public MessageDialog(string title, string message, string okLabel, string? cancelLabel, bool primaryDefault, bool warning)
+    {
+        Title = title;
+        SizeToContent = SizeToContent.WidthAndHeight;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        ShowInTaskbar = true;
+        UseLayoutRounding = true;
+        this.Use(BackgroundProperty, "Panel");
+        this.Use(ForegroundProperty, "Fg");
+        this.OwnTitleBar();
+
+        Ok.Content = okLabel;
+        Ok.MinWidth = 84;
+        Ok.IsDefault = primaryDefault;
+        Ok.IsCancel = cancelLabel == null;
+        if (primaryDefault) Ok.Style = (Style)FindResource("Primary");
+        Ok.Click += (_, _) => DialogResult = true;
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        buttons.Children.Add(Ok);
+        if (cancelLabel != null)
+        {
+            Ok.Margin = new Thickness(0, 0, 8, 0);
+            Cancel = new Button { Content = cancelLabel, MinWidth = 84, IsDefault = !primaryDefault, IsCancel = true };
+            AutomationProperties.SetHelpText(Cancel, message);
+            buttons.Children.Add(Cancel);
+        }
+
+        var row = new DockPanel();
+        if (warning)
+        {
+            var icon = new TextBlock
+            {
+                Text = "\uE7BA",
+                FontFamily = new System.Windows.Media.FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                FontSize = 18,
+                Margin = new Thickness(0, 1, 12, 0),
+                VerticalAlignment = VerticalAlignment.Top,
+            };
+            icon.Use(TextBlock.ForegroundProperty, "Warn");
+            AutomationProperties.SetName(icon, "Warning");
+            row.Children.Add(icon);
+        }
+        row.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 440, MinWidth = 260 });
+
+        var panel = new StackPanel { Margin = new Thickness(18) };
+        panel.Children.Add(row);
+        panel.Children.Add(buttons);
+        Content = panel;
+        Loaded += (_, _) => (Cancel ?? Ok).Focus();
     }
 }

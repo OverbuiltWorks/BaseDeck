@@ -374,7 +374,7 @@ internal static class VoiceTests
         using var menu = new System.Windows.Forms.ContextMenuStrip();
         r.Window.FillTrayMenu(menu.Items);
         var item = menu.Items.OfType<System.Windows.Forms.ToolStripMenuItem>().Single(i => i.Text!.StartsWith("Voice processing"));
-        Check.True(item.Checked && menu.Items[^1].Text == "Exit (others stop hearing you)", "tray menu");
+        Check.True(item.Checked && menu.Items[^1].Text == "Exit BaseDeck (stops mic routing)", "tray menu");
         item.PerformClick();
         await Check.Eventually(() => r.Voice.OpenMicrophones == 0 && r.Window.PageMic.OnCheck.IsChecked == false, "off from the tray");
     });

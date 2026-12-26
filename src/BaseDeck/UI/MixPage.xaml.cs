@@ -20,6 +20,7 @@ public partial class MixPage : UserControl
     internal event Action<string, float>? LevelChosen;
     internal event Action? PutBack;
     internal event Action<bool>? DialChosen;
+    internal event Action? DialRetryRequested;
     internal event Action? SoundSettings;
 
     public MixPage()
@@ -37,7 +38,7 @@ public partial class MixPage : UserControl
         ChatValue.Text = $"{MixCore.Level(position, MixSide.Chat)}%";
     }
 
-    internal void ShowDial(bool on, bool canChange, string? status)
+    internal void ShowDial(bool on, bool canChange, string? status, bool canRetry = false)
     {
         _setting = true;
         DialCheck.IsChecked = on;
@@ -45,6 +46,7 @@ public partial class MixPage : UserControl
         DialCheck.IsEnabled = canChange;
         DialStatus.Visibility = status == null ? Visibility.Collapsed : Visibility.Visible;
         DialStatus.Say(status ?? "");
+        DialRetryBtn.Visibility = canRetry ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <param name="state">Null: nothing is known yet.</param>
@@ -129,6 +131,7 @@ public partial class MixPage : UserControl
     private void OnPutBack(object sender, RoutedEventArgs e) => PutBack?.Invoke();
     private void OnSoundSettings(object sender, RoutedEventArgs e) => SoundSettings?.Invoke();
     private void OnDialCheck(object sender, RoutedEventArgs e) { if (!_setting) DialChosen?.Invoke(DialCheck.IsChecked == true); }
+    private void OnDialRetry(object sender, RoutedEventArgs e) => DialRetryRequested?.Invoke();
 }
 
 /// <summary>One program: icon, name, its own volume, and its side.</summary>

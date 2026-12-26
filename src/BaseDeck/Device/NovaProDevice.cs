@@ -173,37 +173,41 @@ public sealed class NovaProDevice : IDisposable
         }
     }
 
-    private async Task PaceAsync()
+    private async Task PaceAsync(CancellationToken ct = default)
     {
         long wait = PaceMs - (Environment.TickCount64 - _lastSendTick);
-        if (wait > 0) await Task.Delay((int)Math.Min(wait, PaceMs), _cts.Token).ConfigureAwait(false);
+        if (wait > 0) await Task.Delay((int)Math.Min(wait, PaceMs), ct == default ? _cts.Token : ct).ConfigureAwait(false);
     }
 
-    private async Task SendRawAsync(byte[] payload)
+    private async Task SendRawAsync(byte[] payload, CancellationToken ct = default)
     {
         if (!StationProtocol.IsAllowed(payload))
             throw new InvalidOperationException($"Refused to send {Convert.ToHexString(payload)} to the base station.");
-        await PaceAsync().ConfigureAwait(false);
+        var token = ct == default ? _cts.Token : ct;
+        await PaceAsync(token).ConfigureAwait(false);
         var report = new byte[payload.Length + 1];
         report[0] = StationProtocol.Report;
         payload.CopyTo(report, 1);
-        try { await _cmd.WriteAsync(report, _cts.Token).ConfigureAwait(false); }
+        try { await _cmd.WriteAsync(report, token).ConfigureAwait(false); }
         finally { _lastSendTick = Environment.TickCount64; }
     }
 
-    internal Task SendAsync(params byte[] payload) => SendAllAsync(0, payload);
+    internal Task SendAsync(params byte[] payload) => SendAllAsync(0, CancellationToken.None, payload);
+    internal Task SendAsync(CancellationToken ct, params byte[] payload) => SendAllAsync(0, ct, payload);
 
     /// <summary>Send commands with nothing else in between, waiting <paramref name="settleMs"/> after each.</summary>
-    private async Task SendAllAsync(int settleMs, params byte[][] payloads)
+    private async Task SendAllAsync(int settleMs, CancellationToken ct, params byte[][] payloads)
     {
         if (ReadOnlyReason != null) throw new StationUnavailableException("Settings are read-only: " + ReadOnlyReason);
-        await _io.WaitAsync(_cts.Token).ConfigureAwait(false);
+        using var linked = ct.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, ct) : null;
+        var token = linked?.Token ?? _cts.Token;
+        await _io.WaitAsync(token).ConfigureAwait(false);
         try
         {
             foreach (var p in payloads)
             {
-                await SendRawAsync(p).ConfigureAwait(false);
-                if (settleMs > 0) await Task.Delay(settleMs, _cts.Token).ConfigureAwait(false);
+                await SendRawAsync(p, token).ConfigureAwait(false);
+                if (settleMs > 0) await Task.Delay(settleMs, token).ConfigureAwait(false);
             }
         }
         finally { _io.Release(); }
@@ -264,15 +268,24 @@ public sealed class NovaProDevice : IDisposable
 
     // ---- High-level operations ---------------------------------------------------------
 
+    /// <summary>One-shot check after S0ix resume: disconnects immediately if the HID handle went stale instead of waiting MaxSilence polls.</summary>
+    public async Task<bool> ProbeOnResumeAsync()
+    {
+        var reply = await QueryAsync(StationProtocol.Station, 400).ConfigureAwait(false);
+        if (reply != null) return true;
+        if (!_cts.IsCancellationRequested && _everAnswered) SignalDisconnect();
+        return false;
+    }
+
     /// <summary>
     /// Who owns the dial. SteelSeries GG sets two flags while Sonar runs, "Sonar present" and software ChatMix, and the
     /// dial then mixes game and chat instead of changing the volume. On and off are sent in the order other projects
     /// document; the pause leaves the base station time to change mode before it hears anything else.
     /// Turning them on again hasn't been tried on real hardware by this project.
     /// </summary>
-    public Task SetDialAsync(bool chatMix) => chatMix
-        ? SendAllAsync(300, [StationProtocol.Sonar, 1], [StationProtocol.ChatMix, 1])
-        : SendAllAsync(300, [StationProtocol.ChatMix, 0], [StationProtocol.Sonar, 0]);
+    public Task SetDialAsync(bool chatMix, CancellationToken ct = default) => chatMix
+        ? SendAllAsync(300, ct, [StationProtocol.Sonar, 1], [StationProtocol.ChatMix, 1])
+        : SendAllAsync(300, ct, [StationProtocol.ChatMix, 0], [StationProtocol.Sonar, 0]);
 
     /// <summary>Where the dial's game/chat mix stands: game and chat, as in the event. Other projects agree on the place; whoever asks checks the values.</summary>
     public async Task<(int Game, int Chat)?> ReadChatMixAsync() =>
@@ -379,25 +392,25 @@ public sealed class NovaProDevice : IDisposable
     public static int BatteryPercent(byte level) => (int)Math.Round(Math.Clamp((int)level, 0, 8) * 100 / 8.0);
 
     /// <summary>Write ten gains into the Custom slot and select it.</summary>
-    public async Task SetCustomEqAsync(IReadOnlyList<double> gains)
+    public async Task SetCustomEqAsync(IReadOnlyList<double> gains, CancellationToken ct = default)
     {
         if (gains.Count != HardwareEq.BandCount || !gains.All(double.IsFinite)) throw new ArgumentException("Ten finite gains expected.", nameof(gains));
         var p = new byte[1 + HardwareEq.BandCount];
         p[0] = StationProtocol.EqBands;
         for (int i = 0; i < HardwareEq.BandCount; i++) p[1 + i] = HardwareEq.Encode(gains[i]);
-        await SendAsync(StationProtocol.EqSlot, StationProtocol.CustomSlot).ConfigureAwait(false);
-        await SendAsync(p).ConfigureAwait(false);
+        await SendAsync(ct, StationProtocol.EqSlot, StationProtocol.CustomSlot).ConfigureAwait(false);
+        await SendAsync(ct, p).ConfigureAwait(false);
     }
 
     /// <summary>Persist current settings to the base station's flash. Go through <see cref="SaveSchedule"/>: flash wears.</summary>
-    public Task SaveAsync() => SendAsync(StationProtocol.Save);
+    public Task SaveAsync(CancellationToken ct = default) => SendAsync(ct, StationProtocol.Save);
 
-    public Task SelectEqPresetAsync(int slot) => SendAsync(StationProtocol.EqSlot, checked((byte)slot));
-    public Task SetNoiseModeAsync(NoiseMode mode) => SendAsync(StationProtocol.Noise, (byte)mode);
+    public Task SelectEqPresetAsync(int slot, CancellationToken ct = default) => SendAsync(ct, StationProtocol.EqSlot, checked((byte)slot));
+    public Task SetNoiseModeAsync(NoiseMode mode, CancellationToken ct = default) => SendAsync(ct, StationProtocol.Noise, (byte)mode);
     public Task SetTransparencyAsync(int level) => SendAsync(StationProtocol.Transparency, (byte)Math.Clamp(level, 1, 10));
 
     public Task SetGainAsync(bool high) => SendAsync(StationProtocol.Gain, (byte)(high ? 2 : 1));
-    public Task SetSidetoneAsync(int level) => SendAsync(StationProtocol.Sidetone, (byte)Math.Clamp(level, 0, 3));
+    public Task SetSidetoneAsync(int level, CancellationToken ct = default) => SendAsync(ct, StationProtocol.Sidetone, (byte)Math.Clamp(level, 0, 3));
     public Task SetMicVolumeAsync(int level) => SendAsync(StationProtocol.MicVolume, (byte)Math.Clamp(level, 1, 10));
     public Task SetMicLedAsync(int level) => SendAsync(StationProtocol.MicLed, (byte)Math.Clamp(level, 1, 10));
     public Task SetAutoOffAsync(int index) => SendAsync(StationProtocol.AutoOff, (byte)Math.Clamp(index, 0, 6));
@@ -426,29 +439,33 @@ public sealed class NovaProDevice : IDisposable
     /// Make the screen black, until <see cref="GiveScreenBackAsync"/> or until the base station draws something itself.
     /// It has no command for "off", and its lowest brightness still glows.
     /// </summary>
-    public async Task BlackScreenAsync()
+    public Task BlackScreenAsync() => BlackScreenAsync(CancellationToken.None);
+
+    public async Task BlackScreenAsync(CancellationToken ct)
     {
         if (ReadOnlyReason != null) throw new StationUnavailableException("Settings are read-only: " + ReadOnlyReason);
-        await _io.WaitAsync(_cts.Token).ConfigureAwait(false); // both halves with nothing in between
-        try { foreach (var half in StationProtocol.BlackScreen(_cmd.Info.FeatureLength)) await SendFeatureAsync(half).ConfigureAwait(false); }
+        using var linked = ct.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(_cts.Token, ct) : null;
+        var token = linked?.Token ?? _cts.Token;
+        await _io.WaitAsync(token).ConfigureAwait(false); // both halves with nothing in between
+        try { foreach (var half in StationProtocol.BlackScreen(_cmd.Info.FeatureLength)) await SendFeatureAsync(half, token).ConfigureAwait(false); }
         finally { _io.Release(); }
     }
 
-    private async Task SendFeatureAsync(byte[] report)
+    private async Task SendFeatureAsync(byte[] report, CancellationToken token)
     {
         for (int attempt = 1; ; attempt++)
         {
             if (Volatile.Read(ref _disconnected) != 0) throw new System.IO.IOException("The base station is disconnected.");
             if (!StationProtocol.IsAllowedFeature(_cmd.Info, report)) throw new InvalidOperationException("Refused to send this feature report to the base station.");
-            await PaceAsync().ConfigureAwait(false);
-            try { await _cmd.SetFeatureAsync(report, _cts.Token).ConfigureAwait(false); return; }
-            catch (System.IO.IOException) when (attempt < 3 && Volatile.Read(ref _disconnected) == 0 && !_cts.IsCancellationRequested) { } // other projects see a picture refused now and then
+            await PaceAsync(token).ConfigureAwait(false);
+            try { await _cmd.SetFeatureAsync(report, token).ConfigureAwait(false); return; }
+            catch (System.IO.IOException) when (attempt < 3 && Volatile.Read(ref _disconnected) == 0 && !token.IsCancellationRequested) { } // other projects see a picture refused now and then
             finally { _lastSendTick = Environment.TickCount64; }
         }
     }
 
     /// <summary>The base station shows its own screen again.</summary>
-    public Task GiveScreenBackAsync() => SendAsync(StationProtocol.ScreenBack);
+    public Task GiveScreenBackAsync(CancellationToken ct = default) => SendAsync(ct, StationProtocol.ScreenBack);
 
     /// <summary>Volume (raw 0 = max … 56 = min, moved by the headset dial and the base-station knob) and the settings in the same reply.</summary>
     public async Task<(int Volume, int Gain, int EqSlot, int MicVolume, int Sidetone)?> ReadStationAsync()

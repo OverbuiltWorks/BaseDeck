@@ -176,8 +176,11 @@ internal sealed class ReadOnlyHeadset : IDisposable
         catch (Exception e) { App.Log(e); }
     }
 
+    /// <summary>One-shot probe on system resume (especially for Poll == null headsets like Nova 5): disconnects immediately if the HID handle is stale.</summary>
+    public Task<bool> ProbeOnResumeAsync() => ReadAsync(all: true, disconnectOnSilence: true);
+
     /// <summary>Ask for the status, and for everything else when told to or when the headset has just come on. True when the status was answered.</summary>
-    public async Task<bool> ReadAsync(bool all)
+    public async Task<bool> ReadAsync(bool all, bool disconnectOnSilence = false)
     {
         if (_cmd == null || Model.Family.Queries.Length == 0) return Answered;
         await _io.WaitAsync(_cts.Token).ConfigureAwait(false);
@@ -186,7 +189,7 @@ internal sealed class ReadOnlyHeadset : IDisposable
             bool wasOn = Reading.Link == HeadsetLink.On;
             bool ok = await AskAsync(Model.Family.Queries[0]).ConfigureAwait(false);
             if (ok) _silence = 0;
-            else if (++_silence >= MaxSilence && _lastStatus >= 0) { SignalDisconnect(); return false; }
+            else if ((disconnectOnSilence || ++_silence >= MaxSilence) && _lastStatus >= 0) { SignalDisconnect(); return false; }
             if (!ok) return false;
             bool on = Reading.Link == HeadsetLink.On;
             foreach (var q in Model.Family.Queries.Skip(1))

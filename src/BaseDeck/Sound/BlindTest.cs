@@ -53,7 +53,7 @@ internal sealed class BlindTest
     {
         string count = $"{a}: {WinsA} of {Rounds}. {b}: {WinsB} of {Rounds}." + (Undecided > 0 ? $" No difference: {Undecided}." : "");
         if (Favourite is not { } best || Luck > 0.5)
-            return ("No clear favourite", $"{count} Guessing looks like this too, so take whichever you like.");
+            return ("No clear favorite", $"{count} Guessing looks like this too, so take whichever you like.");
         string name = best == 0 ? a : b;
         string luck = Luck < 0.01 ? "less than 1" : $"{Luck * 100:0}";
         return Luck <= 0.1 ? ($"You prefer {name}", $"{count} Guessing gets this far {(Luck < 0.01 ? "" : "only ")}{luck}% of the time.")

@@ -32,7 +32,13 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _reconnect = new();
     private readonly DispatcherTimer _batteryPoll = new() { Interval = TimeSpan.FromSeconds(20) };
     private readonly DispatcherTimer _volumePoll = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly DispatcherTimer _statusRevert = new() { Interval = TimeSpan.FromSeconds(4) };
+    private readonly DispatcherTimer _boundsSave = new() { Interval = TimeSpan.FromMilliseconds(600) };
     private bool _pollingVolume;
+    private string? _transientStatus;
+    private CancellationTokenSource? _importCts;
+    private bool _restoreMaximized;
+    private int _micTargetPercent;
 
     private VolumeBridge? _bridge;
     private VolumeOsd? _osd;
@@ -63,10 +69,12 @@ public partial class MainWindow : Window
         InitializeComponent();
         _smallest = new(MinWidth, MinHeight);
         KeepWithin(services.Screen);
+        ApplySavedBounds(_settings.Window);
         // Another monitor, or another scale on this one.
-        LocationChanged += (_, _) => FollowScreen();
+        LocationChanged += (_, _) => { FollowScreen(); ScheduleBoundsSave(); };
         DpiChanged += (_, _) => FollowScreen();
-        SizeChanged += (_, e) => NoticeScroll.MaxHeight = e.NewSize.Height / 3;
+        SizeChanged += (_, e) => { NoticeScroll.MaxHeight = e.NewSize.Height / 3; ScheduleBoundsSave(); };
+        StateChanged += (_, _) => ScheduleBoundsSave();
         NoticeScroll.ScrollChanged += (_, _) => NoticeScroll.Margin = new(0, 0, 0, NoticeScroll.ScrollableHeight > 0 ? 10 : 0); // the last message brings its own gap, unless it is scrolled away
         Notices.FocusLost += FocusTab;
         PageGames.Now.FocusLost += FocusTab;
@@ -76,6 +84,9 @@ public partial class MainWindow : Window
         _reconnect.Tick += async (_, _) => { if (_model != null) await WatchPortsAsync(); else if (_dev == null) await ConnectAsync(); };
         _volumePoll.Tick += async (_, _) => await PollVolumeAsync(now: false);
         _batteryPoll.Tick += async (_, _) => await PollBatteryAsync();
+        _statusRevert.Tick += (_, _) => RevertTransientStatus();
+        _boundsSave.Tick += (_, _) => { _boundsSave.Stop(); SaveWindowBounds(); };
+        _usbChangeDebounce.Tick += (_, _) => { _usbChangeDebounce.Stop(); HandleUsbChange(); };
         Loaded += OnLoaded;
         Closing += OnClosing;
         Closed += (_, _) => Shutdown();
@@ -95,6 +106,54 @@ public partial class MainWindow : Window
         this.ShowTitleBar();
         Theme.Changed += this.ShowTitleBar;
         Closed += (_, _) => Theme.Changed -= this.ShowTitleBar;
+        RegisterNativeNotifications();
+    }
+
+    internal void ApplySavedBounds(AppSettings.WindowBounds? saved)
+    {
+        if (saved is not { Width: >= 200, Height: >= 200 }) return;
+        if (!double.IsFinite(saved.Left) || !double.IsFinite(saved.Top) || !double.IsFinite(saved.Width) || !double.IsFinite(saved.Height)) return;
+        var rect = new Rect(saved.Left, saved.Top, saved.Width, saved.Height);
+        var dpi = VisualTreeHelper.GetDpi(this);
+        if (!MonitorHelper.IntersectsWorkArea(rect, dpi)) return;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Left = saved.Left;
+        Top = saved.Top;
+        Width = Math.Max(MinWidth, saved.Width);
+        Height = Math.Max(MinHeight, saved.Height);
+        _restoreMaximized = saved.Maximized;
+    }
+
+    private void ScheduleBoundsSave()
+    {
+        if (!IsLoaded || _exiting || WindowState == WindowState.Minimized) return;
+        _boundsSave.Stop();
+        _boundsSave.Start();
+    }
+
+    internal AppSettings.WindowBounds? CaptureWindowBounds()
+    {
+        if (!IsLoaded || WindowState == WindowState.Minimized) return null;
+        var rect = WindowState == WindowState.Normal ? new Rect(Left, Top, ActualWidth, ActualHeight) : RestoreBounds;
+        if (rect.Width < 200 || rect.Height < 200 || !double.IsFinite(rect.Left) || !double.IsFinite(rect.Top)) return null;
+        if (!MonitorHelper.IntersectsWorkArea(rect, VisualTreeHelper.GetDpi(this))) return null;
+        return new AppSettings.WindowBounds
+        {
+            Left = Math.Round(rect.Left),
+            Top = Math.Round(rect.Top),
+            Width = Math.Round(rect.Width),
+            Height = Math.Round(rect.Height),
+            Maximized = WindowState == WindowState.Maximized,
+        };
+    }
+
+    private void SaveWindowBounds()
+    {
+        if (CaptureWindowBounds() is not { } b) return;
+        var cur = _settings.Window;
+        if (cur != null && cur.Left == b.Left && cur.Top == b.Top && cur.Width == b.Width && cur.Height == b.Height && cur.Maximized == b.Maximized) return;
+        _settings.Window = b;
+        _settings.Save();
     }
 
     /// <summary>
@@ -142,6 +201,8 @@ public partial class MainWindow : Window
 
         if (_services.ShowTray) CreateTray();
         if (_startMinimized) Hide();
+        else if (_restoreMaximized) WindowState = WindowState.Maximized;
+        UpdateExitButton();
 
         ReloadPresets();
         StartBridge();
@@ -162,6 +223,20 @@ public partial class MainWindow : Window
         if (_loading) return;
         _settings.LowBatteryAlert = BatteryAlertCheck.IsChecked == true;
         _settings.Save();
+        UpdateExitButton();
+    }
+
+    private void OnExitApp(object sender, RoutedEventArgs e)
+    {
+        if (Application.Current is App app) app.Quit();
+        else ForceClose();
+    }
+
+    internal void UpdateExitButton()
+    {
+        if (ExitAppBtn == null || TrayCloseNote == null) return;
+        ExitAppBtn.Content = _settings.Voice.On ? "Exit BaseDeck (stops mic routing)" : "Exit BaseDeck";
+        TrayCloseNote.Visibility = NeededInTray ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void StartBridge()
@@ -264,6 +339,11 @@ public partial class MainWindow : Window
         if (_shutDown) return;
         _shutDown = true;
         _exiting = true;
+        _boundsSave.Stop();
+        SaveWindowBounds();
+        _statusRevert.Stop();
+        _trayClickTimer?.Stop();
+        _importCts?.Cancel();
         if (Application.Current != null) Application.Current.SessionEnding -= OnSessionEnding;
         UnwatchSystem();
         StopPages();
@@ -275,8 +355,7 @@ public partial class MainWindow : Window
         _saveTimer.Stop();
         if (dev != null)
         {
-            FinishWriting(dev);
-            LeaveScreen(dev, pcGoesOff && _startsAtSignIn);
+            RunTeardownSync(dev, pcGoesOff && _startsAtSignIn);
         }
         StopSoundPages(); // after the headset: Windows' sound can keep these waiting, and at shutdown there may be no time left
         LeaveModel();
@@ -287,6 +366,7 @@ public partial class MainWindow : Window
         _services.Audio.Dispose();
         if (_tray != null)
         {
+            Theme.Changed -= UpdateTrayMenuTheme;
             var icon = _tray.Icon;
             var menu = _tray.ContextMenuStrip;
             _tray.Visible = false;
@@ -313,6 +393,7 @@ public partial class MainWindow : Window
             _flyout.MuteToggled += () => { _bridge?.ToggleMute(); RefreshFlyout(); };
             // Everything else goes through the main window's own controls, so both stay in step.
             _flyout.MicRequested += v => MicSlider.Value = v;
+            _flyout.MicMuteToggled += ToggleMicMute;
             _flyout.MixRequested += MoveMix;
             _flyout.NoiseRequested += m => NoiseButton(m).IsChecked = true;
             _flyout.TransparencyRequested += v => TrSlider.Value = v;
@@ -368,8 +449,11 @@ public partial class MainWindow : Window
     private bool MicIsMuted => _micMuted || MutedOnHeadset;
 
     /// <summary>No command is known that presses the headset's own mute button, so this mutes its microphone in Windows.</summary>
-    private void OnMicMute(object sender, RoutedEventArgs e)
+    private void OnMicMute(object sender, RoutedEventArgs e) => ToggleMicMute();
+
+    internal void ToggleMicMute()
     {
+        if (MutedOnHeadset && !_micMuted) return;
         _micLevel.SetMuted(!_micMuted);
         ShowMicMuted();
         PageMic.ShowHeadset(WhyVoiceSilent);
@@ -455,7 +539,7 @@ public partial class MainWindow : Window
         SearchHint.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         string cat = CategoryFilter();
         var items = _presets.Where(p =>
-            (cat == "All" || p.Category == cat || (cat == "Favourites" && p.IsFavorite)) &&
+            (cat == "All" || p.Category == cat || (cat == "Favorites" && p.IsFavorite)) &&
             (q.Length == 0 || p.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || p.Description?.Contains(q, StringComparison.OrdinalIgnoreCase) == true)).ToList();
         var sel = PresetList.SelectedItem is EqPreset old ? Again(old) : null;
         _loading = true;
@@ -465,7 +549,7 @@ public partial class MainWindow : Window
         EmptyText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyText.Text = q.Length > 0 ? cat == "All" ? $"No preset matches \"{q}\"." : $"Nothing in {cat} matches \"{q}\"." : cat switch
         {
-            "Favourites" => "Click the star next to a preset to keep it here and in the tray pop-up.",
+            "Favorites" => "Click the star next to a preset to keep it here and in the tray pop-up.",
             "My presets" => "Move the sliders and choose \"Save…\", or import one that someone shared.",
             _ => "",
         };
@@ -548,7 +632,7 @@ public partial class MainWindow : Window
         bool mine = p.Source == PresetSource.Mine;
         if (mine) Add("_Rename…", () => AskNewName(p), "F2");
         Add("_Share", () => Share(p.Name, p.HardwareGains));
-        Add("_Favourite", () => { p.IsFavorite = !p.IsFavorite; FavoriteChanged(p); }, on: p.IsFavorite);
+        Add("_Favorite", () => { p.IsFavorite = !p.IsFavorite; FavoriteChanged(p); }, on: p.IsFavorite);
         if (mine) Add("_Delete…", () => AskToDelete(p), "Del");
     }
 
@@ -660,12 +744,35 @@ public partial class MainWindow : Window
         ? $"Copied \"{name}\". Paste it anywhere; in BaseDeck it goes in through \"Import…\"."
         : "Another program is using the clipboard. Try again.");
 
+    private string BaseApplyStatus => _dev == null ? "Not connected: presets and sliders can be tried, but nothing is sent."
+        : _dev is { ReadOnlyReason: null } && _hs.Station ? "" : "Read-only";
+
     /// <summary>What came of something the user asked for, also for a screen reader. "Applied" comes with every step of a slider and isn't said.</summary>
-    private void ShowResult(string text)
+    private void ShowResult(string text, bool revert = true)
     {
         ApplyStatus.Text = text;
         ApplyStatus.SayAgain();
+        ScheduleStatusRevert(text, revert ? 4000 : 0);
     }
+
+    private void ScheduleStatusRevert(string text, int delayMs)
+    {
+        _statusRevert.Stop();
+        if (delayMs <= 0) { _transientStatus = null; return; }
+        _transientStatus = text;
+        _statusRevert.Interval = TimeSpan.FromMilliseconds(delayMs);
+        _statusRevert.Start();
+    }
+
+    private void RevertTransientStatus()
+    {
+        _statusRevert.Stop();
+        if (_transientStatus != null && ApplyStatus.Text == _transientStatus)
+            ApplyStatus.Text = BaseApplyStatus;
+        _transientStatus = null;
+    }
+
+    private void OnCancelImport(object sender, RoutedEventArgs e) => _importCts?.Cancel();
 
     internal async Task ImportAsync(PastedPreset found, string? name = null)
     {
@@ -673,10 +780,16 @@ public partial class MainWindow : Window
         string before = ApplyStatus.Text;
         ImportBtn.IsEnabled = false;
         Notices.Remove("import"); // or the same error after "Try again" looks as if nothing had happened
-        if (found.Link != null) ShowResult(getting);
+        using var cts = new CancellationTokenSource();
+        _importCts = cts;
+        if (found.Link != null)
+        {
+            CancelImportBtn.Visibility = Visibility.Visible;
+            ShowResult(getting, revert: false);
+        }
         try
         {
-            var p = await PresetLibrary.ImportAsync(found, name, _services.Web?.Invoke());
+            var p = await PresetLibrary.ImportAsync(found, name, _services.Web?.Invoke(), cts.Token);
             if (_exiting) return;
             ReloadPresets();
             Play(p);
@@ -686,6 +799,10 @@ public partial class MainWindow : Window
                 Notices.Show("import", NoticeKind.Warning, $"\"{p.Name}\" uses a kind of filter BaseDeck doesn't know ({string.Join(", ", skipped)}), so it sounds different from the original.",
                     ("OK", () => Notices.Remove("import")));
         }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            if (!_exiting) ShowResult("Import canceled.");
+        }
         catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException)
         {
             App.Log(ex);
@@ -693,8 +810,10 @@ public partial class MainWindow : Window
         }
         finally
         {
+            if (_importCts == cts) _importCts = null;
+            CancelImportBtn.Visibility = Visibility.Collapsed;
             ImportBtn.IsEnabled = true;
-            if (ApplyStatus.Text == getting) ApplyStatus.Text = before == getting ? "" : before;
+            if (ApplyStatus.Text == getting) ApplyStatus.Text = before == getting ? BaseApplyStatus : before;
         }
     }
 
@@ -862,7 +981,9 @@ public partial class MainWindow : Window
                 ForgetBlindTest();
                 if (choice != _soundChoice && !_eqChangedMeanwhile) return true; // a built-in sound mode was chosen meanwhile, and is sent after this
             } while (_eqChangedMeanwhile);
-            ApplyStatus.Text = _headsetOn ? "Applied" : GameHasEq ? "Sent to the base station; you'll hear it when the headset is on" : "Saved in the base station; you'll hear it when the headset is on";
+            string applied = _headsetOn ? "Applied" : GameHasEq ? "Sent to the base station; you'll hear it when the headset is on" : "Saved in the base station; you'll hear it when the headset is on";
+            ApplyStatus.Text = applied;
+            ScheduleStatusRevert(applied, _headsetOn ? 3000 : 0);
             ShowSoundMode(StationProtocol.CustomSlot);
             return true;
         }
@@ -999,17 +1120,27 @@ public partial class MainWindow : Window
         int p = (int)Math.Round(MicSlider.Value);
         if (p == _micPercent) return;
         _micPercent = p;
+        _micTargetPercent = p;
         // Headset takes the next 10 % step up; Windows' mic level trims the rest, for 1 % steps.
         int step = MicLevel.HardwareStep(p);
         if (_dev is { } dev) _backup?.BeforeMicLevelChange(dev.ProductId, _micLevel.GetScalar());
-        _micLevel.SetScalar(MicLevel.Trim(p));
         _lastWrite = Clock;
-        if (step != _hs.MicVolume)
+        if (step == _hs.MicVolume)
         {
-            _hs.MicVolume = step;
-            (_micWriter ??= new LatestWriter(x => RunDevice(d => d.SetMicVolumeAsync(x)))).Post(step);
+            _micLevel.SetScalar(MicLevel.Trim(p));
+            PublishHeadset();
+            return;
         }
-        PublishHeadset();
+        // Gate Windows gain trim until the hardware step write confirms so a failed HID write doesn't mis-scale the mic.
+        (_micWriter ??= new LatestWriter(async targetStep =>
+        {
+            if (!await RunDevice(d => d.SetMicVolumeAsync(targetStep))) return;
+            if (_exiting) return;
+            _hs.MicVolume = targetStep;
+            int latest = _micTargetPercent;
+            if (MicLevel.HardwareStep(latest) == targetStep) _micLevel.SetScalar(MicLevel.Trim(latest));
+            PublishHeadset();
+        })).Post(step);
     }
 
     private async void OnSidetone(object sender, RoutedEventArgs e)
@@ -1095,6 +1226,7 @@ public partial class MainWindow : Window
         _settings.Save();
         _bridge?.SetEnabled(_settings.VolumeBridge);
         ShowBridgeStatus();
+        UpdateExitButton();
     }
 
 }

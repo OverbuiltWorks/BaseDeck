@@ -67,7 +67,7 @@ internal static class BlindTests
             int firstIsA = 0;
             while (!t.Done) { if (t.Behind(1) == 0) firstIsA++; Check.True(t.Behind(1) != t.Behind(2), "two different sounds"); t.Answer(1); }
             Check.Equal(BlindTest.Rounds / 2, firstIsA, "each side is first equally often");
-            Check.True(t.Favourite == null && t.Result("X", "Y").Title == "No clear favourite", "always choosing sound 1 decides nothing");
+            Check.True(t.Favourite == null && t.Result("X", "Y").Title == "No clear favorite", "always choosing sound 1 decides nothing");
         }
         BlindTest Vote(int a, int b) { var t = new BlindTest(new Random(3)); for (int i = 0; i < BlindTest.Rounds; i++) t.Answer(i < a ? (t.Behind(1) == 0 ? 1 : 2) : i < a + b ? (t.Behind(1) == 1 ? 1 : 2) : 0); return t; }
         Check.Near(2 / 256.0, Vote(8, 0).Luck, 1e-12);
@@ -75,9 +75,9 @@ internal static class BlindTests
         Check.Equal("You prefer Balanced", Vote(8, 0).Result("Balanced", "No EQ").Title);
         Check.Equal("You prefer No EQ", Vote(1, 7).Result("Balanced", "No EQ").Title);
         Check.Equal("You lean towards Balanced", Vote(6, 2).Result("Balanced", "No EQ").Title);
-        Check.Equal("No clear favourite", Vote(4, 4).Result("Balanced", "No EQ").Title);
+        Check.Equal("No clear favorite", Vote(4, 4).Result("Balanced", "No EQ").Title);
         Check.Equal(2, Vote(3, 3).Undecided);
-        Check.Equal("No clear favourite", Vote(0, 0).Result("Balanced", "No EQ").Title);
+        Check.Equal("No clear favorite", Vote(0, 0).Result("Balanced", "No EQ").Title);
         Check.True(Vote(8, 0).Result("Balanced", "No EQ").Text.EndsWith("this far less than 1% of the time."), Vote(8, 0).Result("Balanced", "No EQ").Text);
         Check.True(Vote(7, 1).Result("Balanced", "No EQ").Text.EndsWith("this far only 7% of the time."), Vote(7, 1).Result("Balanced", "No EQ").Text);
         Check.True(!Vote(6, 2).Result("Balanced", "No EQ").Text.Contains("only"), "29% isn't little: " + Vote(6, 2).Result("Balanced", "No EQ").Text);

@@ -10,7 +10,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="ProgressBar">
             <Grid>
-              <Border x:Name="PART_Track" CornerRadius="4" Background="{DynamicResource Line}" BorderBrush="{DynamicResource Edge}" BorderThickness="1"/>
+              <Border x:Name="PART_Track" CornerRadius="4" Background="{DynamicResource Subtle}" BorderBrush="{DynamicResource Edge}" BorderThickness="1"/>
               <Border x:Name="PART_Indicator" CornerRadius="4" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left"/>
             </Grid>
           </ControlTemplate>
@@ -28,7 +28,7 @@
       <Setter Property="CornerRadius" Value="12"/>
       <Setter Property="VerticalAlignment" Value="Top"/>
       <Setter Property="HorizontalAlignment" Value="Left"/>
-      <Setter Property="Background" Value="{DynamicResource Line}"/>
+      <Setter Property="Background" Value="{DynamicResource Subtle}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource Edge}"/>
       <Setter Property="BorderThickness" Value="1"/>
     </Style>
@@ -123,8 +123,8 @@
             <TextBlock x:Name="TestText" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"/>
             <Button x:Name="TestPrivacyBtn" Content="Open privacy settings" Style="{StaticResource Small}" Click="OnPrivacy" Visibility="Collapsed"/>
             <DockPanel Margin="0,12,0,0">
-              <Button DockPanel.Dock="Right" Content="Headset page" AutomationProperties.Name="Go to the Headset page" VerticalAlignment="Center" Margin="10,0,0,0" Click="OnHeadsetPage"/>
-              <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Center" Text="Too quiet or too loud? Microphone volume and sidetone are on the Headset page."/>
+              <Button x:Name="HeadsetPageBtn" DockPanel.Dock="Right" Content="Headset page" AutomationProperties.Name="Go to the Headset page" VerticalAlignment="Center" Margin="10,0,0,0" Click="OnHeadsetPage"/>
+              <TextBlock x:Name="HeadsetMicNote" Style="{StaticResource Caption}" TextWrapping="Wrap" VerticalAlignment="Center" Text="Too quiet or too loud? Microphone volume and sidetone are on the Headset page."/>
             </DockPanel>
           </StackPanel>
         </Border>

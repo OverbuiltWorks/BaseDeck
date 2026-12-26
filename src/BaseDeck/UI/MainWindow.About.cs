@@ -20,7 +20,7 @@ public partial class MainWindow
         bool store = _services.FromStore, installed = store || AppEnv.Demo || SetupCommands.RunsInstalled;
         AboutText.Text = $"BaseDeck {SetupCommands.Version}{(AppEnv.Demo && !store ? " (demo with a simulated headset)" : installed ? ". To remove it, use Windows' Settings > Apps." : ", not installed: it runs from the folder it was unpacked to.")}\n" +
             "Made for the Arctis Nova Pro Wireless. Other Arctis Nova headsets are only read, until an owner has tested them.\n" +
-            "Free and open source, under the MIT licence. Not made or endorsed by SteelSeries.";
+            "Free and open source, under the MIT license. Not made or endorsed by SteelSeries.";
         InstallBtn.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
         DemoBtn.Visibility = AppEnv.Demo ? Visibility.Collapsed : Visibility.Visible;
         ProblemBtn.Visibility = ProjectPage != null ? Visibility.Visible : Visibility.Collapsed;
@@ -29,7 +29,7 @@ public partial class MainWindow
             Notices.Show("takenover", NoticeKind.Info, $"Your settings and presets from {EarlierApp.Title} are here now. The old files were left where they are.", ("OK", () => Notices.Remove("takenover")));
     }
 
-    private void OnLicence(object sender, RoutedEventArgs e) => new TextWindow("Licence", AboutTexts.Licence) { Owner = this }.ShowDialog();
+    private void OnLicence(object sender, RoutedEventArgs e) => new TextWindow("License", AboutTexts.Licence) { Owner = this }.ShowDialog();
     private void OnNotices(object sender, RoutedEventArgs e) => new TextWindow("Third-party notices", AboutTexts.Notices) { Owner = this }.ShowDialog();
     private void OnMaker(object sender, RoutedEventArgs e) => OpenLink(AppEnv.MakerPage);
     private void OnProblem(object sender, RoutedEventArgs e) => StartProgram("problem", ProjectPage + "/issues");
@@ -90,6 +90,25 @@ public partial class MainWindow
                 ("Start this one instead", async () => { await _services.StartAtSignIn.SetAsync(true); await ShowStartupAsync(); }),
                 ("Leave it", () => { _otherCopyIsFine = true; Notices.Remove("othercopy"); }));
         StartupNote.Visibility = now.Note?.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        bool retryable = now.Note != null && (now.Note.StartsWith(Install.RunKeyStart.OtherCopy) || now.Note.Contains("Click Retry"));
+        StartupRetryBtn.Visibility = retryable ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void OnStartupRetry(object sender, RoutedEventArgs e)
+    {
+        StartupRetryBtn.IsEnabled = false;
+        try
+        {
+            await _services.StartAtSignIn.SetAsync(true);
+            Notices.Remove("startup");
+        }
+        catch (Exception ex) when (IsRefusal(ex))
+        {
+            App.Log(ex);
+            Notices.Show("startup", NoticeKind.Error, $"Windows didn't let BaseDeck change its start at sign-in: {ex.Message}", ("OK", () => Notices.Remove("startup")));
+        }
+        finally { StartupRetryBtn.IsEnabled = true; }
+        await ShowStartupAsync();
     }
 
     private async void OnStartupToggle(object sender, RoutedEventArgs e)

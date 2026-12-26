@@ -85,6 +85,8 @@ public partial class BlindWindow : Window
             _player = _newPlayer();
             _player.Failed += why => Dispatcher.BeginInvoke(() => Break(why));
             _player.Start(music);
+            Hear1.IsEnabled = Hear2.IsEnabled = true;
+            StopBtn.Content = "Stop";
             Setup.Visibility = Outcome.Visibility = Visibility.Collapsed;
             Play.Visibility = Visibility.Visible;
             NextRound();
@@ -175,6 +177,7 @@ public partial class BlindWindow : Window
         _test = null;
         PlayNote.Say(why + " The comparison has stopped.");
         Hear1.IsEnabled = Hear2.IsEnabled = Better0.IsEnabled = Better1.IsEnabled = Better2.IsEnabled = false;
+        StopBtn.Content = "Close";
         StopBtn.Focus();
     }
 

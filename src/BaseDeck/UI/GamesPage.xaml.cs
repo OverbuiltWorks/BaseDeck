@@ -48,7 +48,14 @@ public partial class GamesPage : UserControl
     {
         foreach (var width in new[] { new GridLength(36), new GridLength(1, GridUnitType.Star), new GridLength(196), new GridLength(146), new GridLength(136), new GridLength(38), GridLength.Auto })
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        g.ColumnDefinitions[1].MinWidth = 180;
         g.ColumnDefinitions[^1].MinWidth = 34;
+    }
+
+    private void OnScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.HorizontalChange != 0 || Math.Abs(HeadingsScroll.HorizontalOffset - e.HorizontalOffset) > 0.5)
+            HeadingsScroll.ScrollToHorizontalOffset(e.HorizontalOffset);
     }
 
     private static T At<T>(int column, T e) where T : UIElement { Grid.SetColumn(e, column); return e; }
@@ -82,7 +89,7 @@ public partial class GamesPage : UserControl
             list.Add(new(null, heading, Heading: true));
             list.AddRange(all);
         }
-        Group("Favourites", presets.Where(p => p.IsFavorite).Select(p => new Choice(p.Key, p.Name)));
+        Group("Favorites", presets.Where(p => p.IsFavorite).Select(p => new Choice(p.Key, p.Name)));
         foreach (var category in presets.Where(p => !p.IsFavorite).GroupBy(p => p.Category)) Group(category.Key, category.Select(p => new Choice(p.Key, p.Name)));
         Group("In the base station", GameSound.StationNames.Select((name, slot) => new Choice(GameSound.StationKey(slot), name)));
         return list;
@@ -96,11 +103,24 @@ public partial class GamesPage : UserControl
         _ = LoadIcon(tile, g.Path);
         grid.Children.Add(tile);
 
-        // Looks like text, and can be changed like text.
-        var name = new TextBox { Text = g.Name, Background = Brushes.Transparent, Padding = new Thickness(4, 2, 4, 2), MaxLength = 80, ToolTip = "Click to change the name", HorizontalAlignment = HorizontalAlignment.Left };
+        // Looks like text at rest, with an edit icon and hover outline to show it can be renamed inline.
+        var name = new TextBox { Text = g.Name, Style = RenameBoxStyle, Padding = new Thickness(4, 2, 4, 2), MaxLength = 80, ToolTip = "Click to rename", HorizontalAlignment = HorizontalAlignment.Left };
         AutomationProperties.SetName(name, "Name of the game");
+        var editCue = new TextBlock
+        {
+            Text = "\uE70F",
+            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+            FontSize = 11,
+            Opacity = 0.55,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(4, 0, 0, 0),
+            IsHitTestVisible = false,
+        };
+        editCue.Use(TextBlock.ForegroundProperty, "Dim");
+        name.GotKeyboardFocus += (_, _) => editCue.Visibility = Visibility.Collapsed;
         name.LostKeyboardFocus += (_, _) =>
         {
+            editCue.Visibility = Visibility.Visible;
             var text = name.Text.Trim();
             if (text.Length == 0) { name.Text = g.Name; return; }
             if (text == g.Name) return;
@@ -115,9 +135,12 @@ public partial class GamesPage : UserControl
             e.Handled = true;
             name.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
         };
+        var nameRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
+        nameRow.Children.Add(name);
+        nameRow.Children.Add(editCue);
         var note = new TextBlock { Style = (Style)FindResource("Caption"), Margin = new Thickness(9, 0, 7, 0), TextTrimming = TextTrimming.CharacterEllipsis };
         var about = At(1, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1, 0, 8, 0) });
-        about.Children.Add(name);
+        about.Children.Add(nameRow);
         about.Children.Add(note);
         grid.Children.Add(about);
 
@@ -172,6 +195,25 @@ public partial class GamesPage : UserControl
     {
         foreach (var c in row.Children.OfType<Control>())
             if (c.Tag is string what) AutomationProperties.SetName(c, $"{what} for {game}".Replace("Remove for", "Remove"));
+    }
+
+    private Style? _renameBoxStyle;
+    private Style RenameBoxStyle
+    {
+        get
+        {
+            if (_renameBoxStyle != null) return _renameBoxStyle;
+            _renameBoxStyle = new Style(typeof(TextBox), (Style)FindResource(typeof(TextBox)));
+            _renameBoxStyle.Setters.Add(new Setter(BackgroundProperty, Brushes.Transparent));
+            _renameBoxStyle.Setters.Add(new Setter(CursorProperty, Cursors.IBeam));
+            var hover = new Trigger { Property = IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(BackgroundProperty, new DynamicResourceExtension("PanelHi")));
+            _renameBoxStyle.Triggers.Add(hover);
+            var focused = new Trigger { Property = IsKeyboardFocusedProperty, Value = true };
+            focused.Setters.Add(new Setter(BackgroundProperty, new DynamicResourceExtension("PanelHi")));
+            _renameBoxStyle.Triggers.Add(focused);
+            return _renameBoxStyle;
+        }
     }
 
     private Style? _itemStyle;

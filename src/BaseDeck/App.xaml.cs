@@ -43,13 +43,13 @@ public partial class App : Application
         var claim = Claim();
         // Never two at a time. At sign-in the one that came first stays, without a question.
         if (claim == SingleInstance.Result.EarlierRuns && !AppEnv.StartMinimized
-            && MessageBox.Show($"{Install.EarlierApp.Title}, the earlier version of BaseDeck, is running. Only one of them can control the headset.\n\nClose it and open BaseDeck?",
-                "BaseDeck", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK
+            && UI.Prompt.AskConfirm($"{Install.EarlierApp.Title}, the earlier version of BaseDeck, is running. Only one of them can control the headset.\n\nClose it and open BaseDeck?",
+                "BaseDeck", "Close and open", "Cancel")
             && Install.SetupCommands.Close(Install.EarlierApp.InstanceName!, Install.EarlierApp.Title, quiet: false)) claim = Claim();
         if (claim != SingleInstance.Result.First)
         {
             if (claim == SingleInstance.Result.OtherSilent)
-                MessageBox.Show("BaseDeck is already running. Double-click its icon beside the clock to open it. Can't see it? Click the ^ arrow there.\n\nIf you are opening a newer version, right-click that icon and choose Exit first, then open this one again.", "BaseDeck", MessageBoxButton.OK, MessageBoxImage.Information);
+                UI.Prompt.Info("BaseDeck is already running. Double-click its icon beside the clock to open it. Can't see it? Click the ^ arrow there.\n\nIf you are opening a newer version, right-click that icon and choose Exit first, then open this one again.", "BaseDeck");
             Shutdown();
             return;
         }
@@ -60,15 +60,15 @@ public partial class App : Application
             a.Handled = true;
             if (_errorShown) return; // one message is enough; the rest is in the log
             _errorShown = true;
-            MessageBox.Show($"Something went wrong: {a.Exception.Message}\n\nBaseDeck keeps running. If it behaves oddly, exit it from its tray icon and start it again. " +
-                $"Details are in {Path.Combine(Install.StorePackage.VisibleDataDir, "error.log")}.", "BaseDeck", MessageBoxButton.OK, MessageBoxImage.Warning);
+            UI.Prompt.Info($"Something went wrong: {a.Exception.Message}\n\nBaseDeck keeps running. If it behaves oddly, exit it from its tray icon and start it again. " +
+                $"Details are in {Path.Combine(Install.StorePackage.VisibleDataDir, "error.log")}.", "BaseDeck", warning: true);
         };
         AppDomain.CurrentDomain.UnhandledException += (_, a) => { if (a.ExceptionObject is Exception ex) Log(ex); };
         TaskScheduler.UnobservedTaskException += (_, a) => { Log(a.Exception); a.SetObserved(); };
         string? headset = demo?.Contains('=') == true ? demo[(demo.IndexOf('=') + 1)..].Trim().ToLowerInvariant() : null;
         if (headset != null && !AppServices.DemoNames.Contains(headset))
         {
-            MessageBox.Show($"There is no demo called \"{headset}\". These exist: {string.Join(", ", AppServices.DemoNames)}.", "BaseDeck", MessageBoxButton.OK, MessageBoxImage.Information);
+            UI.Prompt.Info($"There is no demo called \"{headset}\". These exist: {string.Join(", ", AppServices.DemoNames)}.", "BaseDeck");
             headset = null;
         }
         Install.EarlierApp.TakeOverAtFirstStart();
@@ -82,12 +82,12 @@ public partial class App : Application
     {
         if (AppEnv.Demo || AppEnv.StartMinimized || File.Exists(Path.Combine(AppEnv.DataDir, "settings.json"))) return;
         if (Install.UserFiles.FindCopy(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)) is not { } copy) return;
-        if (MessageBox.Show($"There is a saved copy of your presets, settings and headset backup in\n{copy}\n\nUse it?", "BaseDeck", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (!UI.Prompt.AskConfirm($"There is a saved copy of your presets, settings, and headset backup in\n{copy}\n\nUse it?", "BaseDeck", "Use saved copy", "Start fresh")) return;
         try { Install.UserFiles.Copy(copy, AppEnv.DataDir); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log(e);
-            MessageBox.Show($"The copy couldn't be read completely: {e.Message}\n\nIt is still in your Documents folder.", "BaseDeck", MessageBoxButton.OK, MessageBoxImage.Warning);
+            UI.Prompt.Info($"The copy couldn't be read completely: {e.Message}\n\nIt is still in your Documents folder.", "BaseDeck", warning: true);
         }
     }
 

@@ -88,8 +88,15 @@ public partial class ModelPage : UserControl
         Collapse(HelpCard, !v.CanReport);
         Collapse(AgainBtn, !v.CanAskAgain);
         AgainNote.Text = !v.CanAskAgain ? "" : f.Poll == null ? "Some owners heard a crackle whenever this headset was asked something. So BaseDeck asks when it connects, and then waits for what the headset reports by itself."
-            : f.ReadsOnce && r?.Link != null ? "The battery is kept up to date by itself. Read again after changing the EQ or a setting in another program." : "";
+            : f.ReadsOnce && r?.Link != null ? "The battery is kept up to date automatically. Click Refresh after changing the EQ or a setting in another app." : "";
         Collapse(AgainNote, AgainNote.Text.Length == 0);
+    }
+
+    internal void FocusPrimary(Control fallback)
+    {
+        if (ReportBtn.IsVisible && ReportBtn.Focus()) return;
+        if (AgainBtn.IsVisible && AgainBtn.Focus()) return;
+        fallback.Focus();
     }
 
     internal void Say(string text)

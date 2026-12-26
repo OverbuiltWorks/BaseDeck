@@ -68,6 +68,7 @@ public partial class TrayFlyout : Window
     public event Action<int>? VolumeRequested;
     public event Action? MuteToggled;
     public event Action<int>? MicRequested;
+    public event Action? MicMuteToggled;
     public event Action<int>? MixRequested;
     public event Action<NoiseMode>? NoiseRequested;
     public event Action<int>? TransparencyRequested;
@@ -87,6 +88,8 @@ public partial class TrayFlyout : Window
             UseAeroCaptionButtons = false, CornerRadius = new CornerRadius(0),
         });
         SourceInitialized += (_, _) => ApplyBackdrop();
+        Theme.Changed += ApplyBackdrop;
+        Closed += (_, _) => Theme.Changed -= ApplyBackdrop;
         Deactivated += (_, _) => { _hiddenAt = Environment.TickCount64; Hide(); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) Hide(); };
         foreach (var s in new[] { VolSlider, MicSlider, TrSlider, MixSlider })
@@ -177,9 +180,12 @@ public partial class TrayFlyout : Window
 
             MicSlider.IsEnabled = canSet;
             bool micMuted = live && s.MicMuted;
+            bool stuck = micMuted && !s.MicMutedHere;
+            MicMuteBtn.IsEnabled = canSet && !stuck;
             MicIcon.Text = micMuted ? "\uEC54" : "\uE720";
             MicIcon.Use(TextBlock.ForegroundProperty, micMuted ? "Warn" : "Fg");
-            MicIcon.ToolTip = micMuted ? s.MicMutedHere ? "Muted. Unmute it in the window." : "Muted with the button on the headset" : "Microphone volume";
+            MicMuteBtn.ToolTip = stuck ? "Muted with the button on the headset. Press it again to unmute." : micMuted ? "Unmute microphone" : "Mute microphone";
+            System.Windows.Automation.AutomationProperties.SetName(MicMuteBtn, micMuted ? "Unmute microphone" : "Mute microphone");
             if (s.MicVolume is int mv) SetSlider(MicSlider, mv);
             if (!MicSlider.IsMouseCaptureWithin) MicText.Text = live && s.MicVolume is int m ? $"{m}%" : "–";
 
@@ -274,6 +280,7 @@ public partial class TrayFlyout : Window
     }
 
     private void OnMute(object sender, RoutedEventArgs e) => MuteToggled?.Invoke();
+    private void OnMicMute(object sender, RoutedEventArgs e) => MicMuteToggled?.Invoke();
 
     private void OnMic(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
@@ -320,13 +327,21 @@ public partial class TrayFlyout : Window
     private (bool Left, bool Top) _corner;
 
     /// <summary>
-    /// Where the clock and the icons are. A pointer on the taskbar has just clicked there. Anywhere else it says nothing, because
-    /// the icon can be opened with the keyboard: then it is where Windows 11 has them, on the left when it is read from right to left.
+    /// Where the clock and the icons are. A pointer on the taskbar has just clicked there. Inside the work area
+    /// (for example in the Windows 10/11 overflow menu or via keyboard), fall back to whichever edge hosts the taskbar.
     /// </summary>
     internal static (bool Left, bool Top) CornerOf(MonitorHelper.RectPx work, (int X, int Y)? pointer, bool rightToLeft) =>
-        pointer is var (x, y) && (x < work.Left || x >= work.Right || y < work.Top || y >= work.Bottom)
-            ? (x < (work.Left + work.Right) / 2, y < (work.Top + work.Bottom) / 2)
-            : (rightToLeft, false);
+        CornerOf(work, work, pointer, rightToLeft);
+
+    internal static (bool Left, bool Top) CornerOf(MonitorHelper.RectPx monitor, MonitorHelper.RectPx work, (int X, int Y)? pointer, bool rightToLeft)
+    {
+        if (pointer is var (x, y) && (x < work.Left || x >= work.Right || y < work.Top || y >= work.Bottom))
+            return (x < (work.Left + work.Right) / 2, y < (work.Top + work.Bottom) / 2);
+        if (work.Top > monitor.Top) return (rightToLeft, true);     // taskbar at top (Win10 overflow / keyboard)
+        if (work.Left > monitor.Left) return (true, false);         // taskbar on left
+        if (work.Right < monitor.Right) return (false, false);      // taskbar on right
+        return (rightToLeft, false);
+    }
 
     private double LeftIn(double workLeft, double workRight, double width) => _corner.Left ? workLeft + 12 : Math.Max(workLeft + 12, workRight - width - 12);
     private double TopIn(double workTop, double workBottom) => _corner.Top ? workTop + 12 : Math.Max(workTop + 12, workBottom - ActualHeight - 12);
@@ -334,7 +349,7 @@ public partial class TrayFlyout : Window
     public void ShowNearTray()
     {
         var mon = MonitorHelper.FromCursor();
-        _corner = CornerOf(mon.Work, MonitorHelper.Cursor(), System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft);
+        _corner = CornerOf(mon.EffectiveBounds, mon.Work, MonitorHelper.Cursor(), System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft);
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
         if (MonitorHelper.GetMonitorHandle(hwnd) != mon.Handle)
             MonitorHelper.MoveToMonitor(hwnd, mon.Work.Left + 16, mon.Work.Top + 16);
@@ -399,17 +414,32 @@ public partial class TrayFlyout : Window
 
     // ----------------------------------------------------------------------------------- backdrop
 
-    private void ApplyBackdrop()
+    internal void ApplyBackdrop()
     {
         var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
         // Tool window: no Alt+Tab entry.
         SetWindowLong(hwnd, -20, GetWindowLong(hwnd, -20) | 0x80);
-        int dark = 1, round = 2, acrylic = 3;
-        DwmSetWindowAttribute(hwnd, 20, ref dark, 4);     // DWMWA_USE_IMMERSIVE_DARK_MODE
-        DwmSetWindowAttribute(hwnd, 33, ref round, 4);    // DWMWA_WINDOW_CORNER_PREFERENCE = round (8 px)
-        bool ok = DwmSetWindowAttribute(hwnd, 38, ref acrylic, 4) == 0; // DWMWA_SYSTEMBACKDROP_TYPE = transient (acrylic)
-        if (ok && HwndSource.FromHwnd(hwnd) is { CompositionTarget: { } ct }) ct.BackgroundColor = Colors.Transparent;
-        else Root.Use(Border.BackgroundProperty, "Panel"); // older Windows: solid
+        int round = 2, acrylic = 3;
+        Theme.ApplyDarkTitleBar(hwnd, !Theme.HighContrast);
+        bool rounded = !Theme.HighContrast && DwmSetWindowAttribute(hwnd, 33, ref round, 4) == 0;   // DWMWA_WINDOW_CORNER_PREFERENCE = round (8 px)
+        bool ok = !Theme.HighContrast && DwmSetWindowAttribute(hwnd, 38, ref acrylic, 4) == 0;      // DWMWA_SYSTEMBACKDROP_TYPE = transient (acrylic)
+        if (ok && HwndSource.FromHwnd(hwnd) is { CompositionTarget: { } ct })
+        {
+            ct.BackgroundColor = Colors.Transparent;
+            Root.Use(Border.BackgroundProperty, "Fly");
+        }
+        else Root.Use(Border.BackgroundProperty, "Panel"); // Win10 or High Contrast: solid surface
+        // Win11 DWM draws a frame around acrylic rounded popups; on Win10 and High Contrast we draw our own crisp border.
+        if (rounded && ok)
+        {
+            Root.BorderThickness = new Thickness(0);
+        }
+        else
+        {
+            Root.BorderThickness = new Thickness(1);
+            Root.Use(Border.BorderBrushProperty, Theme.HighContrast ? "Edge" : "TipLine");
+        }
     }
 
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);

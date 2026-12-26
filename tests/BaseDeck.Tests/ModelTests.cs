@@ -883,7 +883,7 @@ internal static class ModelTests
         bus.Headsets[0].Answer([0xA6, 0, 1, .. "Mine"u8, .. new byte[57]]);
         r.Window.PageModel.AgainBtn.RaiseEvent(new(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         await Check.Eventually(() => PageText(r.Window).Contains("EQ on the headset: Mine"), "new name");
-        await Check.Eventually(() => PageText(r.Window).Contains("Read again."), "says that it has been done");
+        await Check.Eventually(() => PageText(r.Window).Contains("Refreshed."), "says that it has been done");
     }, SimulatedHeadset.Demo("nova7gen2"));
 
     [Test] static Task AHeadsetWithoutABatteryHasNoBatteryMessage() => Window(_ => { }, async (r, _) =>

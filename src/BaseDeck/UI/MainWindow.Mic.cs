@@ -41,6 +41,7 @@ public partial class MainWindow
         {
             ShowPage(TabHeadset);
             UpdateLayout();
+            if (_shownModel != null) { PageModel.FocusPrimary(TabHeadset); return; }
             St0.BringIntoView(); // in a small window the microphone is below the edge
             MicSlider.Focus();
         }, OpenLink);
@@ -81,6 +82,7 @@ public partial class MainWindow
         _voiceExpected = false;
         _settings.Save();
         RunVoice();
+        UpdateExitButton();
     }
 
     private void ToggleVoice()

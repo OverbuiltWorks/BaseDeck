@@ -68,7 +68,7 @@
         <DockPanel>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
             <Button x:Name="WirelessYes" Content="Switch" Click="OnWirelessYes" Style="{StaticResource Primary}" Margin="0,0,8,0"/>
-            <Button x:Name="WirelessNo" Content="Cancel" Click="OnWirelessNo" Background="{DynamicResource Line}" IsCancel="True"/>
+            <Button x:Name="WirelessNo" Content="Cancel" Click="OnWirelessNo" Background="{DynamicResource Subtle}" IsCancel="True"/>
           </StackPanel>
           <TextBlock x:Name="WirelessText" AutomationProperties.LiveSetting="Assertive" TextWrapping="Wrap" VerticalAlignment="Center"/>
         </DockPanel>

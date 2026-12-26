@@ -122,10 +122,19 @@ public partial class MainWindow
     {
         if (_askingAgain || _model is not { } h) return;
         _askingAgain = true;
-        PageModel.Say("Reading…");
+        PageModel.Say("Refreshing…");
         bool ok = await AskModelAsync(h, 0);
         _askingAgain = false;
-        if (!_exiting && _model == h) PageModel.Say(ok ? "Read again." : "It didn't answer this time.");
+        if (!_exiting && _model == h) PageModel.Say(ok ? "Refreshed." : "No response from headset.");
+    }
+
+    /// <summary>One-shot probe after resume for Poll == null headsets (e.g., Nova 5) so stale HID handles recover without stalling.</summary>
+    internal async Task<bool> ProbeModelOnResumeAsync(ReadOnlyHeadset h)
+    {
+        if (_exiting || _model != h) return false;
+        bool ok = await h.ProbeOnResumeAsync();
+        if (!_exiting && _model == h) ShowModel();
+        return ok;
     }
 
     private void LeaveModel()
@@ -139,7 +148,7 @@ public partial class MainWindow
 
     private void OnModelGone(ReadOnlyHeadset h)
     {
-        if (_exiting || _model != h) return;
+        if (_exiting || _paused || _model != h) return;
         LeaveModel();
         _wasAbsent = true;
         ShowDisconnected("Not plugged in");
@@ -149,10 +158,10 @@ public partial class MainWindow
     /// While a headset is connected: has the Nova Pro Wireless been plugged in, or another one that comes first? Only looks at the
     /// names of what is plugged in. A headset that is never spoken to can be missed no other way, so for that one it looks more often.
     /// </summary>
-    private async Task WatchPortsAsync()
+    private async Task WatchPortsAsync(bool force = false)
     {
-        if (_exiting || _connecting || _lookingAround || _model is not { } h || _finder == null) return;
-        if (h.Model.Family.Queries.Length > 0 && ++_portTick % 5 != 0) return;
+        if (_exiting || _paused || _connecting || _lookingAround || _model is not { } h || _finder == null) return;
+        if (!force && h.Model.Family.Queries.Length > 0 && ++_portTick % 5 != 0) return;
         _lookingAround = true;
         try
         {
@@ -187,6 +196,7 @@ public partial class MainWindow
         BatteryAlertCheck.Visibility = model is { Family.TellsBattery: false } ? Visibility.Collapsed : Visibility.Visible;
         ShowModel();
         ShowMixDial();
+        PageMic.ShowReadOnlyModel(model != null);
         Spatial.Use(model?.Id);
         ShowGame();
         LookForMixOutputSoon();

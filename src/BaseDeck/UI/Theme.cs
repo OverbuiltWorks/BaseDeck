@@ -57,20 +57,31 @@ internal static class Theme
     {
         var d = new ResourceDictionary();
         void Set(Color color, params string[] keys) { foreach (var k in keys) { var b = new SolidColorBrush(color); b.Freeze(); d[k] = b; } }
-        Set(c.Window, "Bg", "Panel", "PanelHi", "Line", "Tip", "Fly", "FlyFoot", "Osd", "Inset", "GraphBg", "Knob", "FlyKnob");
+        Set(c.Window, "Bg", "Panel", "PanelHi", "Tip", "Fly", "FlyFoot", "Osd", "Inset", "GraphBg", "Knob", "FlyKnob");
+        Set(c.Button, "Subtle");
+        Set(c.ButtonText, "Line");
         Set(c.Text, "Fg", "Dim", "TipLine", "Edge", "BoxEdge", "Track", "FlyTrack", "FlyKnobEdge", "Scroll", "InsetLine", "GraphText", "GraphZero", "Good", "Warn", "Bad", "Star");
         Set(c.Highlight, "Accent", "AccentDim", "AccentFill");
         Set(c.HighlightText, "OnAccent");
-        Set(c.Disabled, "GraphGrid");
+        Set(c.Disabled, "Disabled", "GraphGrid");
+        Set(c.Link, "Link");
         Set(Colors.Transparent, "Hover", "Press", "GraphFill");
         return d;
     }
 
-    /// <summary>Windows draws a light title bar unless it is asked for a dark one.</summary>
+    /// <summary>Windows draws a light title bar unless it is asked for a dark one. Falls back to Win10 1903/1909 attribute 19.</summary>
     public static void ShowTitleBar(this Window w)
     {
-        int dark = HighContrast ? 0 : 1; // DWMWA_USE_IMMERSIVE_DARK_MODE
-        DwmSetWindowAttribute(new WindowInteropHelper(w).Handle, 20, ref dark, sizeof(int));
+        var hwnd = new WindowInteropHelper(w).Handle;
+        if (hwnd != IntPtr.Zero) ApplyDarkTitleBar(hwnd, !HighContrast);
+    }
+
+    internal static int ApplyDarkTitleBar(IntPtr hwnd, bool dark, Func<IntPtr, int, int, int>? setter = null)
+    {
+        int value = dark ? 1 : 0;
+        setter ??= (h, attr, v) => DwmSetWindowAttribute(h, attr, ref v, sizeof(int));
+        int hr = setter(hwnd, 20, value); // DWMWA_USE_IMMERSIVE_DARK_MODE (Win10 2004+ / Win11)
+        return hr == 0 ? 0 : setter(hwnd, 19, value); // Win10 1903/1909 fallback
     }
 
     /// <summary>For a dialog: the title bar in the app's colours from the start.</summary>

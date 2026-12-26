@@ -311,7 +311,7 @@ internal sealed class ReadOnlyHeadset : IDisposable
             if (_heard.Count == 0) sb.AppendLine("  Nothing yet. Turn the dial, mute the microphone or switch the headset off and on, and copy the report again.");
             foreach (var e in _heard) sb.AppendLine("  " + e);
         }
-        sb.AppendLine().AppendLine("Please add: is anything above wrong? What does the headset or SteelSeries GG say instead, for example for the battery? Does Windows' own volume control make it louder and quieter?");
+        sb.AppendLine().AppendLine("Please note: is anything above wrong? What does the headset or SteelSeries GG show instead (for example, battery level)? Does Windows volume control adjust its volume?");
         return sb.ToString();
     }
 

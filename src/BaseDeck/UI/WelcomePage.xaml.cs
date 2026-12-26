@@ -65,7 +65,7 @@ public partial class WelcomePage : UserControl
     private void UpdateSoundHint()
     {
         SoundHint.Text = _outputAdvice
-            ?? (_canPlay ? "Play some music and try them: you hear each one at once."
+            ?? (_canPlay ? "Play some music and click a preset to hear it right away."
                 : "Connect your base station to try presets here. You can still finish setup now and pick a preset later.");
         OutputBtn.Visibility = _outputAdvice != null ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -74,6 +74,6 @@ public partial class WelcomePage : UserControl
     internal void OnlyShown(bool only)
     {
         SoundCard.Visibility = KeysPart.Visibility = only ? Visibility.Collapsed : Visibility.Visible;
-        StartHint.Text = only ? "The battery beside the clock needs BaseDeck running." : "The volume keys and the low-battery message need BaseDeck running.";
+        StartHint.Text = only ? "BaseDeck needs to run in the tray to show battery status." : "BaseDeck needs to run in the tray for volume keys and low-battery alerts.";
     }
 }

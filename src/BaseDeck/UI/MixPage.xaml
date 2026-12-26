@@ -10,7 +10,7 @@
             <StackPanel>
               <TextBlock Text="Game and chat" Style="{StaticResource CardTitle}"/>
               <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,3,16,0"
-                         Text="Move the slider towards one side to make the other quieter. Nothing gets louder than you set it, and the mix ends when you exit BaseDeck."/>
+                         Text="Slide toward Game or Chat to lower the other side. Apps never go above their set volume, and original levels are restored when you exit BaseDeck."/>
             </StackPanel>
           </DockPanel>
           <Grid Margin="0,12,0,0">
@@ -32,12 +32,12 @@
       <Border Style="{StaticResource Card}" Margin="0,0,0,14" Padding="18,14">
         <StackPanel>
           <DockPanel Margin="0,0,0,4">
-            <Button x:Name="PutBackBtn" DockPanel.Dock="Right" Content="Put all app volumes back" Click="OnPutBack" IsEnabled="False"
-                    ToolTip="Every program as loud as it was before BaseDeck changed it, and the mix in the middle"/>
-            <TextBlock Text="Programs playing to the headset" Style="{StaticResource CardTitle}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <Button x:Name="PutBackBtn" DockPanel.Dock="Right" Content="Reset all app volumes" Click="OnPutBack" IsEnabled="False"
+                    ToolTip="Restore every app to its original volume and center the mix"/>
+            <TextBlock Text="Apps using the headset" Style="{StaticResource CardTitle}" VerticalAlignment="Center" TextWrapping="Wrap"/>
           </DockPanel>
           <DockPanel x:Name="OutputNote" Margin="0,8,0,4" Visibility="Collapsed">
-            <Button x:Name="SoundSettingsBtn" DockPanel.Dock="Right" Content="Windows' sound settings…" Click="OnSoundSettings" VerticalAlignment="Center" Margin="16,0,0,0"/>
+            <Button x:Name="SoundSettingsBtn" DockPanel.Dock="Right" Content="Windows sound settings…" Click="OnSoundSettings" VerticalAlignment="Center" Margin="16,0,0,0"/>
             <TextBlock x:Name="OutputText" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
           </DockPanel>
           <StackPanel x:Name="Rows"/>
@@ -52,7 +52,7 @@
             <TextBlock Text="Use the headset dial for the mix" TextWrapping="Wrap"/>
           </CheckBox>
           <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="26,4,0,0"
-                     Text="Turning the headset's dial then moves this mix, and pressing it switches between volume and mix. When you turn this off or exit BaseDeck, the dial goes back to volume only."/>
+                     Text="Turn the headset dial to adjust this mix, or press it to switch between volume and mix. Turning this off or exiting BaseDeck returns the dial to volume control."/>
           <TextBlock x:Name="DialStatus" FontSize="12" TextWrapping="Wrap" Margin="26,6,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
           <Button x:Name="DialRetryBtn" Content="Retry" Click="OnDialRetry" HorizontalAlignment="Left" Margin="26,8,0,0" Visibility="Collapsed" AutomationProperties.Name="Retry headset dial setup"/>
         </StackPanel>

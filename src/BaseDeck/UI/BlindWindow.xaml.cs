@@ -49,11 +49,11 @@ public partial class BlindWindow : Window
     /// <summary>The preset to keep, when the user said so.</summary>
     internal BlindChoice? Use { get; private set; }
 
-    private void ShowMusic() => MusicText.Text = _file == null ? "BaseDeck's own: drums, bass, chords, a voice" : Path.GetFileNameWithoutExtension(_file);
+    private void ShowMusic() => MusicText.Text = _file == null ? "Built-in test track (drums, bass, chords, vocals)" : Path.GetFileNameWithoutExtension(_file);
 
     private void OnFile(object sender, RoutedEventArgs e)
     {
-        var ask = new Microsoft.Win32.OpenFileDialog { Title = "Choose a song", Filter = "Music|*.mp3;*.m4a;*.aac;*.flac;*.wma;*.wav;*.mp4|All files|*.*" };
+        var ask = new Microsoft.Win32.OpenFileDialog { Title = "Choose an audio file", Filter = "Music|*.mp3;*.m4a;*.aac;*.flac;*.wma;*.wav;*.mp4|All files|*.*" };
         if (ask.ShowDialog(this) != true) return;
         _file = ask.FileName;
         _music = null;
@@ -65,9 +65,9 @@ public partial class BlindWindow : Window
     internal async Task StartAsync()
     {
         if (FirstBox.SelectedItem is not BlindChoice a || SecondBox.SelectedItem is not BlindChoice b) return;
-        if (a.Gains.SequenceEqual(b.Gains)) { SetupNote.Text = "These two are the same. Choose two different ones."; SetupNote.SayAgain(); return; }
+        if (a.Gains.SequenceEqual(b.Gains)) { SetupNote.Text = "Both EQs are identical. Pick two different ones."; SetupNote.SayAgain(); return; }
         StartBtn.IsEnabled = FileBtn.IsEnabled = false;
-        SetupNote.Say("Matching the loudness…");
+        SetupNote.Say("Matching loudness…");
         try
         {
             string? file = _file;
@@ -94,7 +94,7 @@ public partial class BlindWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DllNotFoundException)
         {
             App.Log(ex);
-            SetupNote.Say(ex is DllNotFoundException ? "This edition of Windows has no media player parts, so it can't read music files. BaseDeck's own music works." : ex.Message);
+            SetupNote.Say(ex is DllNotFoundException ? "This edition of Windows is missing Media Foundation codecs and can't decode audio files. You can still use the built-in test track." : ex.Message);
             if (_file != null) { _file = null; ShowMusic(); }
         }
         finally
@@ -139,7 +139,7 @@ public partial class BlindWindow : Window
             player.Level = 0;
             await Task.Delay(_fade);
             if (_ended || player != _player) return;
-            if (!await _play(_sides[side].Gains)) { Break("The headset can't be reached any more."); return; }
+            if (!await _play(_sides[side].Gains)) { Break("Lost connection to the headset."); return; }
             await Task.Delay(_fade);
             if (_ended || player != _player || test.Done) return;
             if (number != _wanted || round != test.Round) continue;
@@ -175,7 +175,7 @@ public partial class BlindWindow : Window
         if (_ended) return;
         EndSound();
         _test = null;
-        PlayNote.Say(why + " The comparison has stopped.");
+        PlayNote.Say(why + " The comparison stopped.");
         Hear1.IsEnabled = Hear2.IsEnabled = Better0.IsEnabled = Better1.IsEnabled = Better2.IsEnabled = false;
         StopBtn.Content = "Close";
         StopBtn.Focus();
@@ -185,7 +185,7 @@ public partial class BlindWindow : Window
     {
         Outcome.Visibility = Visibility.Collapsed;
         Setup.Visibility = Visibility.Visible;
-        SetupNote.Say("Other music can give another answer.");
+        SetupNote.Say("Try a different track to compare again.");
         FirstBox.Focus();
     }
 

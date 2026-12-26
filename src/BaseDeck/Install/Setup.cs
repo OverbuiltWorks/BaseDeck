@@ -110,7 +110,7 @@ internal static class Setup
                 .ToList();
         }
         if (File.Exists(Path.Combine(folder, id + ".dll")))
-            throw new InvalidOperationException($"{listName} is missing. Unpack the whole download again and start the installation from there.");
+            throw new InvalidOperationException($"{listName} is missing. Re-extract the full download and run setup from there.");
         return [exe];
     }
 
@@ -134,14 +134,14 @@ internal static class Setup
         try
         {
             if (!Path.IsPathFullyQualified(to.Programs) || to.Programs.StartsWith(@"\\", StringComparison.Ordinal) || new DriveInfo(Path.GetPathRoot(to.Programs)!).DriveType != DriveType.Fixed)
-                return "Choose a folder on a drive that is always in this PC.";
+                return "Choose a folder on an internal drive.";
             string target = Path.GetFullPath(to.Target) + "\\", data = Path.GetFullPath(to.Data) + "\\";
             if (target.StartsWith(data, StringComparison.OrdinalIgnoreCase) || data.StartsWith(target, StringComparison.OrdinalIgnoreCase))
-                return "BaseDeck keeps your settings in that folder. Choose another one.";
-            if (target.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory) + "\\", StringComparison.OrdinalIgnoreCase)) return "This copy is there already. Choose another folder.";
+                return "BaseDeck stores your settings in that folder. Choose another folder.";
+            if (target.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory) + "\\", StringComparison.OrdinalIgnoreCase)) return "BaseDeck is already running from that folder. Choose another folder.";
             // Updating and removing work on the whole folder, so it must not hold somebody else's files.
             if (File.Exists(to.Target) || Directory.Exists(to.Target) && !File.Exists(to.Exe) && Directory.EnumerateFileSystemEntries(to.Target).Any())
-                return $"There is already something else in {to.Target}. Choose another folder.";
+                return $"That folder already contains other files ({to.Target}). Choose an empty folder.";
             string? there = to.Target;
             while (there != null && !Directory.Exists(there)) there = Path.GetDirectoryName(there);
             var probe = Path.Combine(there!, $".{to.Id}-{Guid.NewGuid():N}");
@@ -149,7 +149,7 @@ internal static class Setup
             Directory.Delete(probe);
             return null;
         }
-        catch (UnauthorizedAccessException) { return "Windows doesn't let BaseDeck write to that folder without administrator rights. Choose another one."; }
+        catch (UnauthorizedAccessException) { return "BaseDeck doesn't have permission to write to that folder without administrator rights. Choose another folder."; }
         catch (Exception e) when (e is IOException or ArgumentException or NotSupportedException) { return $"That folder can't be used: {e.Message}"; }
     }
 
@@ -184,7 +184,7 @@ internal static class Setup
         if (string.Equals(source, Path.GetFullPath(to.Target), StringComparison.OrdinalIgnoreCase)) return;
         var files = OwnFiles(source, to.Id);
         var missing = files.Where(f => !File.Exists(Path.Combine(source, f))).ToList();
-        if (missing.Count > 0) throw new FileNotFoundException($"The download is incomplete: {missing[0]} is missing. Unpack it again.");
+        if (missing.Count > 0) throw new FileNotFoundException($"The download is incomplete: {missing[0]} is missing. Extract it again.");
 
         RemoveLeftovers(to);
         // Copy everything first; the installed version is only replaced when that has worked.

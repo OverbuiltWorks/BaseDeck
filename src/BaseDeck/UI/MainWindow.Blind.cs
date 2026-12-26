@@ -21,8 +21,8 @@ public partial class MainWindow
     internal async Task BlindAsync(Action<BlindWindow> show)
     {
         if (_blindTest) return;
-        string? no = _dev is not { ReadOnlyReason: null } || !_hs.Station || !_eqShown ? "The blind comparison plays on the headset itself, so it needs one that is connected."
-            : !_headsetOn ? "Switch the headset on first." : !HeadsetIsOutput() ? "Choose the headset as Windows' sound output first. The comparison plays there." : null;
+        string? no = _dev is not { ReadOnlyReason: null } || !_hs.Station || !_eqShown ? "The blind test runs on the headset itself, so connect it first."
+            : !_headsetOn ? "Turn the headset on first." : !HeadsetIsOutput() ? "Set the headset as your Windows sound output first so you can hear the comparison." : null;
         if (no != null) { Notices.Show("blind", NoticeKind.Info, no, ("OK", () => Notices.Remove("blind"))); return; }
         Notices.Remove("blind");
         while (_gameBusy || _endingBlindTest) await Task.Delay(20); // a game's sound is just being set, or the last comparison cleared away
@@ -38,7 +38,7 @@ public partial class MainWindow
         var choices = new List<BlindChoice> { new("No EQ", new double[HardwareEq.BandCount], null) };
         if (_current == null || PresetTitle.Text != _current.Name)
         {
-            if (_gains.Any(g => g != 0)) choices.Add(new("What is set now", (double[])_gains.Clone(), null));
+            if (_gains.Any(g => g != 0)) choices.Add(new("Current EQ", (double[])_gains.Clone(), null));
         }
         choices.AddRange(_presets.OrderByDescending(p => p == _current).Select(p => new BlindChoice(p.Name, p.HardwareGains, p.Key)));
         int first = choices.Count > 1 ? 1 : 0;

@@ -114,7 +114,7 @@ public partial class MainWindow
 
     /// <summary>Why the headset's microphone gives no sound although it is there, or null.</summary>
     private string? WhyVoiceSilent => _dev == null || !_hs.Station ? null
-        : _hs.HeadsetOn == false ? "the headset is off" : _micMuted ? "your microphone is muted on the Headset page" : _headsetOn && _hs.MicMuted == true ? "your microphone is muted with the button on the headset" : null;
+        : _hs.HeadsetOn == false ? "the headset is off" : _micMuted ? "your microphone is muted on the Headset page" : _headsetOn && _hs.MicMuted == true ? "your microphone is muted on the headset" : null;
 
     private void ShowVoice()
     {
@@ -137,7 +137,7 @@ public partial class MainWindow
     private void ShowVoiceNotice()
     {
         if (_voice == null || !VoiceNeedsHelp || TabMic.IsChecked == true) { Notices.Remove("voice"); return; }
-        Notices.Show("voice", NoticeKind.Warning, "Your voice for other programs: " + MicPage.Describe(_voice, _settings.Voice).Text, ("Show", () => ShowPage(TabMic)), ("Switch it off", ToggleVoice));
+        Notices.Show("voice", NoticeKind.Warning, "Voice routing: " + MicPage.Describe(_voice, _settings.Voice).Text, ("Show", () => ShowPage(TabMic)), ("Turn off", ToggleVoice));
     }
 
     /// <summary>The others hear nothing, and nobody may be looking at this window.</summary>
@@ -165,7 +165,7 @@ public partial class MainWindow
     private void OpenLink(string link)
     {
         if (_services.OpenLink(link)) return;
-        Notices.Show("link", NoticeKind.Warning, $"Windows couldn't open {link}. Open it by hand.", ("OK", () => Notices.Remove("link")));
+        Notices.Show("link", NoticeKind.Warning, $"Windows couldn't open {link}. Please open it manually.", ("OK", () => Notices.Remove("link")));
     }
 
     internal static bool OpenWithWindows(string link)

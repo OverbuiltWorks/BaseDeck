@@ -42,7 +42,7 @@ internal static class SetupCommands
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
             if (startAgain && File.Exists(places.Exe)) Start(places, quiet); // the version from before is still there
-            return Failed($"BaseDeck wasn't installed: {e.Message}", e, quiet);
+            return Failed($"Couldn't install BaseDeck: {e.Message}", e, quiet);
         }
         if (moves)
         {
@@ -50,7 +50,7 @@ internal static class SetupCommands
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 App.Log(e);
-                if (!quiet) UI.Prompt.Info($"BaseDeck is now in {places.Target}, but not everything could be removed from {before.Target}: {e.Message}\n\nYou can delete that folder.", Title, warning: true);
+                if (!quiet) UI.Prompt.Info($"BaseDeck is now installed in {places.Target}, but some files couldn't be removed from {before.Target}: {e.Message}\n\nYou can delete the old folder manually.", Title, warning: true);
             }
         }
         ReplaceEarlier(places, quiet);
@@ -71,7 +71,7 @@ internal static class SetupCommands
         catch (System.ComponentModel.Win32Exception e)
         {
             App.Log(e);
-            if (!quiet) UI.Prompt.Info($"BaseDeck is installed, but Windows didn't start it: {e.Message}\n\nOpen it from the Start menu.", Title, warning: true);
+            if (!quiet) UI.Prompt.Info($"BaseDeck is installed, but Windows couldn't launch it: {e.Message}\n\nOpen it from the Start menu.", Title, warning: true);
         }
     }
 
@@ -81,19 +81,19 @@ internal static class SetupCommands
         string? message = null;
         try
         {
-            if (EarlierApp.Replace(places, asked: !quiet) is { } left) message = $"{EarlierApp.Title}, the earlier version, was removed. Files that aren't part of it were left in {left}.";
+            if (EarlierApp.Replace(places, asked: !quiet) is { } left) message = $"{EarlierApp.Title} (the earlier version) was removed. Non-BaseDeck files were left in {left}.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             App.Log(e);
-            message = $"{EarlierApp.Title}, the earlier version, couldn't be removed: {e.Message}\n\nRemove it in Windows' Settings > Apps, so that the two don't both control the headset.";
+            message = $"Couldn't remove {EarlierApp.Title} (the earlier version): {e.Message}\n\nUninstall it in Windows Settings > Apps so both versions don't try to control the headset.";
         }
         if (message != null && !quiet) UI.Prompt.Info(message, Title);
     }
 
     private static int ManagedByWindows(bool quiet)
     {
-        if (!quiet) UI.Prompt.Info("This is the version from the Microsoft Store: Windows installs and removes it. Use Windows' Settings > Apps.", Title);
+        if (!quiet) UI.Prompt.Info("This is the Microsoft Store version, which Windows installs and removes. Use Windows Settings > Apps.", Title);
         return 1;
     }
 
@@ -117,7 +117,7 @@ internal static class SetupCommands
     {
         const string message = "BaseDeck is already being installed or removed.";
         if (quiet) { App.Log(message); return 1; }
-        UI.Prompt.Info(message + " Look for the other window.", Title);
+        UI.Prompt.Info(message + " Switch to the existing setup window.", Title);
         return 2;
     }
 
@@ -150,15 +150,15 @@ internal static class SetupCommands
             TerminateProcess(GetCurrentProcess(), 0);
             return 0;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Failed($"BaseDeck wasn't removed: {e.Message}\n\nTry again from Windows' Settings.", e, quiet); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Failed($"Couldn't remove BaseDeck: {e.Message}\n\nTry again from Windows Settings > Apps.", e, quiet); }
     }
 
     /// <summary>What is said at the end, with what is left for the user to do.</summary>
     /// <param name="cable">The voice was sent to other programs through a virtual cable.</param>
     internal static string Removed(IReadOnlyCollection<string> quieter, bool cable, int left, string target) => "BaseDeck was removed."
-        + (cable ? "\n\nChoose your real microphone again in Discord and other programs that use the virtual cable, or others hear nothing." : "")
-        + (quieter.Count > 0 ? $"\n\nThese programs were closed while the game/chat mix had turned them down, and Windows starts them that way: {string.Join(", ", quieter)}. " +
-            "If one is too quiet, turn it up in Windows' Settings > System > Sound > Volume mixer." : "")
+        + (cable ? "\n\nSwitch back to your real microphone in Discord and any other apps using the virtual cable, or others won't hear you." : "")
+        + (quieter.Count > 0 ? $"\n\nThese apps were closed while the game/chat mix had lowered them, so Windows may launch them quieter: {string.Join(", ", quieter)}. " +
+            "If any sound too quiet, turn them up in Windows Settings > System > Sound > Volume mixer." : "")
         + (left > 0 ? $"\n\n{left} file(s) that aren't part of BaseDeck were left in {target}." : "");
 
     /// <summary>
@@ -172,7 +172,7 @@ internal static class SetupCommands
         // On another thread: Windows' volume mixer doesn't work with this one.
         var work = Task.Run(() => { using var windows = new Audio.WindowsMixSystem(); return Audio.MixCore.PutBackWhatIsLeft(windows, journal); });
         _ = work.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-        try { if (work.Wait(5000)) return work.Result; App.Log("Windows' volume mixer didn't answer."); }
+        try { if (work.Wait(5000)) return work.Result; App.Log("Windows Volume Mixer didn't respond."); }
         catch (AggregateException e) { App.Log(e); }
         return [];
     }
@@ -202,7 +202,7 @@ internal static class SetupCommands
     {
         while (!SingleInstance.AskToQuit(instance, TimeSpan.FromSeconds(8)))
         {
-            if (quiet || !UI.Prompt.AskConfirm($"{title} is still running. Right-click its icon near the clock, choose Exit, then click OK here.", Title, "OK", "Cancel")) return false;
+            if (quiet || !UI.Prompt.AskConfirm($"{title} is still running. Right-click its tray icon, choose Exit, then click OK.", Title, "OK", "Cancel")) return false;
         }
         return true;
     }

@@ -75,7 +75,7 @@ public partial class MainWindow
     {
         if (_exiting || _mixer != m) return;
         if (s.Problem != null)
-            Notices.Show("mix", NoticeKind.Error, $"The game/chat mix can't turn anything down: BaseDeck has to save the programs' volumes first, and that failed ({s.Problem})", ("OK", () => Notices.Remove("mix")));
+            Notices.Show("mix", NoticeKind.Error, $"Can't apply the game/chat mix because saving the original app volumes failed ({s.Problem}).", ("OK", () => Notices.Remove("mix")));
         else Notices.Remove("mix");
         if (s.Seq < m.Seq) return; // from before the last thing the user did; another one is coming
         _mixState = s;
@@ -159,7 +159,7 @@ public partial class MainWindow
         catch (Exception e) when (e is Win32Exception or InvalidOperationException)
         {
             App.Log(e);
-            Notices.Show("sound", NoticeKind.Error, "Windows' settings didn't open. Open them yourself: Settings > System > Sound.", ("OK", () => Notices.Remove("sound")));
+            Notices.Show("sound", NoticeKind.Error, "Couldn't open Windows sound settings. Open Settings > System > Sound manually.", ("OK", () => Notices.Remove("sound")));
         }
     }
 
@@ -258,18 +258,18 @@ public partial class MainWindow
         bool readOnly = _dev?.ReadOnlyReason != null && _hs.Station;
         bool canRetry = _mixDialFailed && _settings.MixDial && _dev is { ReadOnlyReason: null } && _ggRunning != true;
         PageMix.ShowDial(_settings.MixDial, canChange: !readOnly && _shownModel == null || _settings.MixDial,
-            _shownModel is { } model ? $"The dial of the {model.Name} stays as it is, because BaseDeck only reads this headset. The slider above works."
+            _shownModel is { } model ? $"The {model.Name}'s dial isn't changed because BaseDeck only reads this headset. The slider above still works."
             : !_settings.MixDial ? null
             : _dev == null ? "Waiting for the base station."
-            : readOnly ? "BaseDeck only reads from this base station, so the dial stays as it is."
-            : _ggRunning == true ? "SteelSeries GG is running, so the dial is left to it. The slider above still works."
+            : readOnly ? "BaseDeck only reads from this base station, so the dial isn't changed."
+            : _ggRunning == true ? "SteelSeries GG is running, so the dial is left to GG. The slider above still works."
             : _mixDialFailed ? "The base station didn't apply the dial change."
-            : ours ? "On. If turning the dial changes the volume, press it once."
+            : ours ? "On. If turning the dial changes volume instead, press it once to switch to mix."
             : "Setting up the dial…",
             canRetry: canRetry);
-        DialNote.Text = ours ? "The dial moves BaseDeck's own mix, on the Mix page. Choose here to change that."
-            : _ggRunning == false && _dev != null && DialMix.IsChecked == true ? "SteelSeries GG isn't running, so the dial does nothing now. Choose Volume, or give the dial to BaseDeck's own mix on the Mix page."
-            : "What the headset's dial changes. The game/chat mix here is SteelSeries Sonar's. BaseDeck's own is on the Mix page.";
+        DialNote.Text = ours ? "The dial controls BaseDeck's mix on the Mix page. Choose an option above to switch it back."
+            : _ggRunning == false && _dev != null && DialMix.IsChecked == true ? "SteelSeries GG isn't running, so ChatMix mode does nothing right now. Switch to Volume, or use the dial for BaseDeck's mix on the Mix page."
+            : "Controls what the headset dial adjusts. Game/chat mix here is for SteelSeries Sonar; BaseDeck's own mix is on the Mix page.";
         UpdateExitButton();
     }
 }

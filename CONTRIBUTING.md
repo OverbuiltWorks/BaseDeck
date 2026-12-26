@@ -1,26 +1,26 @@
 # Contributing
 
-Reports from people with the headset help the most: see the two forms under Issues.
+Test reports from real headset owners help the most. Use the issue templates under Issues on GitHub.
 
-## Without a headset
+## Developing without a headset
 
-You don't need one to work on BaseDeck.
+You don't need physical hardware to work on BaseDeck.
 
 ```sh
 dotnet build tests/BaseDeck.Tests -c Release
-sh tests/run.sh                    # all tests, with a simulated headset; "sh tests/run.sh DeviceTests" runs one class
-dotnet run --project src/BaseDeck -- --demo   # the app with a simulated headset; touches nothing real
+sh tests/run.sh                    # run all tests with simulated hardware ("sh tests/run.sh DeviceTests" runs one class)
+dotnet run --project src/BaseDeck -- --demo   # launch with a simulated headset without touching real hardware
 ```
 
-You need Windows, the .NET 10 SDK, and Git for Windows for `sh`. The tests write pictures of the app with `BaseDeck.Tests.exe shots <folder>`. After changes to the connection, games or saving, `BaseDeck.Tests.exe chance <seed> <minutes>` lets random things happen to the simulated headset and prints what went wrong; what it can do is explained in `Chance.cs`.
+You need Windows, the .NET 10 SDK, and Git for Windows for `sh`. You can capture UI screenshots with `BaseDeck.Tests.exe shots <folder>`. After changes to device connections, game profiles, or flash saves, run `BaseDeck.Tests.exe chance <seed> <minutes>` to fuzz-test the simulated headset (see `Chance.cs` for options).
 
 ## Rules
 
-- **No unverified commands.** Every command for the base station is in `StationProtocol.cs`, with its range. A new one needs a source (documentation, another project, or a USB capture of the official app) and a person who tried it on real hardware. Say both in the pull request. Never anything that has to do with firmware.
-- **Facts, not code,** from projects under the GPL. BaseDeck is under the MIT licence.
-- **Nothing of SteelSeries':** no presets, pictures or files of theirs.
-- **The real Windows stays out of the tests.** What touches audio, USB, the registry or the clipboard sits behind an interface with a simulated version.
-- **No tracking, no accounts, and no connection to the internet that the user didn't ask for.**
-- Plain words in the app. Say what happened and what to do.
+- **No unverified commands.** Every base station command and valid range lives in `StationProtocol.cs`. Any new command requires a documented source (protocol docs, an existing project, or a USB capture of SteelSeries GG) and verification on real hardware; note both in your PR. Never add firmware update commands.
+- **Protocol facts only from GPL projects.** Don't copy GPL code. BaseDeck is MIT-licensed.
+- **No SteelSeries assets.** Don't include SteelSeries presets, images, or files.
+- **Keep tests isolated from Windows.** Everything touching audio, USB, the registry, or the clipboard must sit behind an interface with a simulated test double.
+- **Keep it strictly local and private.** Don't add telemetry, accounts, or background network requests the user didn't explicitly trigger.
+- **Keep UI copy clear and direct.** Explain what happened and what the user can do next.
 
-By sending a pull request you agree that your work is published under the MIT licence.
+By opening a pull request, you agree that your contribution is licensed under the MIT license.

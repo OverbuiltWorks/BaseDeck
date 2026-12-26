@@ -107,8 +107,8 @@ internal static class InstallTests
         var p = r.Places;
         string full = Path.Combine(r.Root, "Work");
         Rig.Write(Path.Combine(full, "BaseDeck", "source.cs"), "a folder of the same name with somebody's work");
-        Check.True(Setup.WhyNotIn(p.In(full), p)!.Contains("something else"), "somebody's files");
-        Check.True(Setup.WhyNotIn(p.In(Path.Combine(full, "BaseDeck")), p)!.Contains("something else"), "also when chosen itself");
+        Check.True(Setup.WhyNotIn(p.In(full), p)!.Contains("contains other files"), "somebody's files");
+        Check.True(Setup.WhyNotIn(p.In(Path.Combine(full, "BaseDeck")), p)!.Contains("contains other files"), "also when chosen itself");
         Check.True(Setup.WhyNotIn(p.In(p.Data), p)!.Contains("your settings"), "inside the settings");
         var beside = p with { Data = Path.Combine(r.Root, "Local", "BaseDeck") };
         Check.True(Setup.WhyNotIn(beside.In(Path.Combine(r.Root, "Local")), beside)!.Contains("your settings"), "the settings' own folder");

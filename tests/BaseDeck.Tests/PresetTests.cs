@@ -276,12 +276,12 @@ internal static class PresetTests
             try { await PresetLibrary.ImportShareLinkAsync(Link(Cdn), h); throw new Exception("imported"); }
             catch (FormatException e) { Check.True(e.Message.Contains(expect), $"\"{e.Message}\" mentions \"{expect}\""); }
         }
-        await Fails("leads away", moved);
+        await Fails("redirects away", moved);
         Check.Equal(1, moved.Asked.Count, "requests; the other server wasn't asked");
         await Fails("no longer shared", new Server(_ => new(HttpStatusCode.NotFound)));
         await Fails("Try again later", new Server(_ => new(HttpStatusCode.InternalServerError)));
         await Fails("internet connection", new Server(_ => throw new HttpRequestException("no such host")));
-        await Fails("isn't a Sonar EQ preset", new Server(_ => Text("[1]")));
+        await Fails("didn't return a Sonar EQ preset", new Server(_ => Text("[1]")));
         await Fails("damaged", new Server(_ => Text("<html>")));
         await Fails("no EQ curve", new Server(_ => Text("{}")));
         await Fails("can't be reached", new Server(_ => Text(new string(' ', 2 << 20))));

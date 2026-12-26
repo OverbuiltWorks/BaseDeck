@@ -35,7 +35,7 @@ namespace BaseDeck.SetupFile
             {
                 Application.EnableVisualStyles();
                 if (args.FirstOrDefault(a => a != "--quiet" && a != "--demo") is string unknown)
-                    throw new Failure("Unknown option: " + unknown + "\n\n--quiet installs without questions.");
+                    throw new Failure("Unknown option: " + unknown + "\n\nUse --quiet to install without prompts.");
                 if (Rules.WhyNot(WindowsBuild(), Machine(), ForArm) is string reason) throw new Failure(reason);
                 DeleteLeftovers();
                 return Run(folder, args, quiet);
@@ -114,7 +114,7 @@ namespace BaseDeck.SetupFile
                     throw new OperationCanceledException();
                 }
                 // The installer explains its own failures; anything else means that it didn't get that far.
-                if (installer.ExitCode < 0 || installer.ExitCode > 2) throw new Failure($"The installation stopped unexpectedly (code {installer.ExitCode:X8}). Restart the PC and open this file again.");
+                if (installer.ExitCode < 0 || installer.ExitCode > 2) throw new Failure($"Installation stopped unexpectedly (code {installer.ExitCode:X8}). Restart your PC and run setup again.");
                 return installer.ExitCode;
             }
         }

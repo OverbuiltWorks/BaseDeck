@@ -293,7 +293,7 @@ internal static class GameTests
         p.Show(ProgB); await Settle();
         Check.Equal(32, s.Eq[4], "not changed back");
         w.UndoBtn.RaiseEvent(new(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-        await Check.Eventually(() => Plays(s, "Deep bass") && w.Notices.TextOf("game")?.StartsWith("Playing") == true, "undone: the profile again");
+        await Check.Eventually(() => Plays(s, "Deep bass") && w.Notices.TextOf("game")?.StartsWith("Active profile") == true, "undone: the profile again");
         Check.True(!w.UndoBtn.IsEnabled, "undo ends at the profile");
         w.SetBand(4, 6);
         await Check.Eventually(() => s.Eq[4] == 32, "again");
@@ -707,7 +707,7 @@ internal static class GameTests
         p.Show(ProgB);
         await Check.Eventually(() => Plays(s, "Deep bass"), "the game ends the comparison");
         await w.CompareAsync(true);
-        Check.True(s.EqSlot == 0 && w.Notices.TextOf("game")!.StartsWith("Playing"), "comparing isn't a change");
+        Check.True(s.EqSlot == 0 && w.Notices.TextOf("game")!.StartsWith("Active profile"), "comparing isn't a change");
         await w.CompareAsync(false);
         await Check.Eventually(() => Plays(s, "Deep bass"), "back to the profile");
         await w.CompareAsync(true);
@@ -722,12 +722,12 @@ internal static class GameTests
     {
         int before = r.Station!.Written.Count(x => !StationProtocol.IsQuery(x.Payload[0]));
         p.Show(At(@"D:\G\g.exe", pid: 30));
-        await Check.Eventually(() => r.Window.Notices.TextOf("game")?.Contains("preset for Gone is gone") == true, "said so");
+        await Check.Eventually(() => r.Window.Notices.TextOf("game")?.Contains("preset for Gone is missing") == true, "said so");
         await Settle();
         Check.Equal(before, r.Station.Written.Count(x => !StationProtocol.IsQuery(x.Payload[0])), "commands");
         r.Window.ShowPage(r.Window.TabGames);
         await Ui.Idle();
-        Check.Equal("Its preset is gone: choose another", r.Window.PageGames.NoteOf(GamesOf(r)[2]));
+        Check.Equal("Preset missing. Choose another.", r.Window.PageGames.NoteOf(GamesOf(r)[2]));
     });
 
     private static List<GameProfile> GamesOf(WindowTests.Rig r) => r.Window.Games;
@@ -893,7 +893,7 @@ internal static class GameTests
         p.Show(At(@"D:\M\m.exe", pid: 40));
         await Check.Eventually(() => s.Eq[0] == 26, "plays");
         w.DeleteMine(w.PresetList.Items.OfType<EqPreset>().First(x => x.Name == "For a game"));
-        await Check.Eventually(() => s.Eq.SequenceEqual(own) && w.Notices.TextOf("game")!.Contains("is gone"), "own EQ, and said why");
+        await Check.Eventually(() => s.Eq.SequenceEqual(own) && w.Notices.TextOf("game")!.Contains("is missing"), "own EQ, and said why");
     }, r => { r.Gg = true; Directory.CreateDirectory(PresetLibrary.MineDir); PresetLibrary.SaveMine("For a game", [3, 0, 0, 0, 0, 0, 0, 0, 0, 0]); });
 
     // ---- Found in review ---------------------------------------------------------------------------
@@ -975,9 +975,9 @@ internal static class GameTests
         w.SetBand(4, 6);
         await Check.Eventually(() => w.Notices.TextOf("game")?.StartsWith("You changed the sound") == true, "made by hand");
         WindowTests.Press(w, "Keep it after the game too");
-        Check.True(w.Notices.TextOf("game")?.Contains("comes back") == false, "doesn't say that something else comes back: " + w.Notices.TextOf("game"));
+        Check.True(w.Notices.TextOf("game")?.Contains("will be restored") == false, "doesn't say that something else comes back: " + w.Notices.TextOf("game"));
         w.SetBand(4, 8);
-        await Check.Eventually(() => s.Eq[4] == 36 && w.Notices.TextOf("game")?.Contains("then your own sound comes back") == true, "asked again");
+        await Check.Eventually(() => s.Eq[4] == 36 && w.Notices.TextOf("game")?.Contains("then your normal sound will be restored") == true, "asked again");
         WindowTests.Press(w, "Keep it after the game too");
         p.Close(ProgB, Browser);
         await Settle();
@@ -993,7 +993,7 @@ internal static class GameTests
         w.SetBand(4, 6);
         await Check.Eventually(() => s.Eq[4] == 32 && w.Notices.TextOf("game")?.StartsWith("You changed the sound") == true, "made by hand");
         p.Show(ProgB);
-        await Check.Eventually(() => Plays(s, "Film") && w.Notices.TextOf("game")?.StartsWith("Playing the profile for B") == true, "the second game's sound");
+        await Check.Eventually(() => Plays(s, "Film") && w.Notices.TextOf("game")?.StartsWith("Active profile for B") == true, "the second game's sound");
         Check.True(!w.UndoBtn.IsEnabled, "undo doesn't lead into the other game");
     }, settings: """{"Games":[{"Name":"A","Path":"D:\\A\\a.exe","Preset":"BaseDeck|Film"},{"Name":"B","Path":"D:\\B\\b.exe","Preset":"BaseDeck|Film"}]}""");
 
@@ -1007,7 +1007,7 @@ internal static class GameTests
         await Check.Eventually(() => s.Eq[0] == 30 && w.Notices.TextOf("game")?.StartsWith("You changed the sound") == true, "changed");
         PresetLibrary.SaveMine("For a game", [5, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         w.ReloadPresets();
-        await Check.Eventually(() => w.Notices.TextOf("game")?.StartsWith("Playing the profile") == true, "that is the profile now");
+        await Check.Eventually(() => w.Notices.TextOf("game")?.StartsWith("Active profile") == true, "that is the profile now");
         p.Close(At(@"D:\M\m.exe", pid: 40), Browser);
         await Check.Eventually(() => s.Eq[0] == 24, "own sound");
         Check.True(!w.Notices.IsShown("made"), "nothing to offer");
@@ -1050,7 +1050,7 @@ internal static class GameTests
         await Check.Eventually(() => Plays(s, "Deep bass"), "game");
         s.FailWrites = true;
         p.Close(ProgB, Browser);
-        await Check.Eventually(() => w.Notices.TextOf("game")?.Contains("couldn't be put back") == true, "said so: " + w.Notices.TextOf("game"));
+        await Check.Eventually(() => w.Notices.TextOf("game")?.Contains("Couldn't restore your normal sound") == true, "said so: " + w.Notices.TextOf("game"));
         await Task.Delay(1500); // reading fails too, so nothing else comes along to start it again
         s.FailWrites = false;
         await w.PollBatteryAsync(); // every 20 seconds
@@ -1080,7 +1080,7 @@ internal static class GameTests
         Check.Equal(4, w.PageGames.Count);
         var beta = GamesOf(r)[1];
         p.Show(ProgB);
-        await Check.Eventually(() => Plays(r.Station!, "Deep bass") && w.PageGames.NoteOf(beta) == "Playing now" && w.PageGames.Now.IsShown("game") && !w.Notices.IsShown("game"), "playing, said on the page");
+        await Check.Eventually(() => Plays(r.Station!, "Deep bass") && w.PageGames.NoteOf(beta) == "Active now" && w.PageGames.Now.IsShown("game") && !w.Notices.IsShown("game"), "playing, said on the page");
         var box = w.PageGames.EqBox(beta);
         box.SelectedItem = box.Items.Cast<object>().First(x => x.ToString() == "Film");
         await Check.Eventually(() => Plays(r.Station!, "Film"), "heard at once");

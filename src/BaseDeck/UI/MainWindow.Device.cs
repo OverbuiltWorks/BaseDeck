@@ -92,7 +92,7 @@ public partial class MainWindow
                 // No answer, or half of one: normal for a few seconds after it gets power.
                 LetGo(dev);
                 if (_unanswered < 3) ShowDisconnected("Base station is starting…", dot: "Warn");
-                else ShowDisconnected("Base station isn't answering", "The base station is plugged in but isn't answering. Unplug its USB cable, wait a few seconds and plug it back in.");
+                else ShowDisconnected("Base station isn't responding", "The base station is plugged in, but it isn't responding. Unplug its USB cable, wait a few seconds, and plug it back in.");
                 return;
             }
             _unanswered = 0;
@@ -124,7 +124,7 @@ public partial class MainWindow
         catch (StationUnavailableException ex)
         {
             if (dev != null && _dev == dev) LetGo(dev);
-            if (!_exiting && !_paused) ShowDisconnected("Base station is in use", ex.Message + " Close SteelSeries GG and other headset tools; BaseDeck keeps trying.");
+            if (!_exiting && !_paused) ShowDisconnected("Base station is in use", ex.Message + " Close SteelSeries GG or other headset apps; BaseDeck will keep retrying.");
         }
         catch (Exception ex)
         {
@@ -153,8 +153,8 @@ public partial class MainWindow
     }
 
     private bool _everConnected;
-    private const string HowToConnect = "Plug the Arctis Nova Pro Wireless base station into this PC with its USB cable. BaseDeck connects by itself; there is nothing to set up. " +
-        "Bluetooth or a cable from the headset alone isn't enough. Other Arctis Nova headsets are shown as well, but nothing on them is changed yet.";
+    private const string HowToConnect = "Connect the Arctis Nova Pro Wireless base station to this PC with its USB cable and BaseDeck will connect automatically. " +
+        "Bluetooth or the headset's charging cable alone won't work. Other Arctis Nova headsets are shown read-only.";
 
 
     private void ShowDisconnected(string status = "Base station not found", string? notice = null, NoticeKind kind = NoticeKind.Warning, string dot = "Bad")
@@ -198,11 +198,11 @@ public partial class MainWindow
     {
         ConnText.ToolTip = $"Model {dev.ProductId:X4}, firmware {s.Firmware ?? "unknown"}";
         if (dev.ReadOnlyReason is string why)
-            Notices.Show("model", NoticeKind.Warning, $"BaseDeck only shows what it can read and changes nothing, because {why} " +
-                $"Please report this with the model ({dev.ProductId:X4}) and firmware ({s.Firmware ?? "unknown"}).");
+            Notices.Show("model", NoticeKind.Warning, $"BaseDeck is in read-only mode and won't change settings because {why} " +
+                $"Please report this with your model ({dev.ProductId:X4}) and firmware ({s.Firmware ?? "unknown"}).");
         else if (dev.ProductId != NovaProDevice.TestedProductId && !_settings.ModelNoticeSeen.Contains($"{dev.ProductId:X4}"))
-            Notices.Show("model", NoticeKind.Info, $"BaseDeck hasn't been tested on this version of the base station ({dev.ProductId:X4}). It answers as expected, " +
-                "and its settings were backed up before anything is changed.", ("Got it", () =>
+            Notices.Show("model", NoticeKind.Info, $"BaseDeck hasn't been tested on this base station model ({dev.ProductId:X4}). It's responding normally, " +
+                "and your settings were backed up before any changes.", ("Got it", () =>
                 {
                     _settings.ModelNoticeSeen.Add($"{dev.ProductId:X4}");
                     _settings.Save();
@@ -238,7 +238,7 @@ public partial class MainWindow
         ShowGgNotice();
     }
 
-    private const string SonarMicrophone = "If Discord uses Sonar's microphone, choose the headset's there: Sonar's is silent without GG.";
+    private const string SonarMicrophone = "If Discord is set to Sonar's microphone, switch it to the headset mic instead; Sonar devices go silent without GG.";
 
     /// <summary>One message about GG at a time: while it runs, the question about the dial is part of the warning.</summary>
     private void ShowGgNotice()
@@ -256,16 +256,16 @@ public partial class MainWindow
             })),
         ];
         if (_askDial && !runs && !_ggLeft)
-            Notices.Show("dial", NoticeKind.Info, "SteelSeries GG left the headset's dial set to mix game and chat, and that does nothing while GG isn't running. " +
-                "BaseDeck can make it a volume dial again, or use it for its own mix. The Dial setting gives it back.",
+            Notices.Show("dial", NoticeKind.Info, "SteelSeries GG left the headset dial in ChatMix mode, which does nothing while GG isn't running. " +
+                "BaseDeck can switch it back to volume or use it for BaseDeck's mix. You can change this anytime under Dial.",
                 answers[0], ("Use it for BaseDeck's mix", () => _ = ChooseMixDialAsync(true)), answers[1]);
         else Notices.Remove("dial");
 
         if (runs && _askDial)
-            Notices.Show("gg", NoticeKind.Warning, "SteelSeries GG is running too and has set the headset's dial to mix game and chat. Both apps set the same headset, " +
-                "so GG may change back what you set here, also the dial. To use BaseDeck alone, right-click GG's tray icon and choose Quit. " + SonarMicrophone, answers);
+            Notices.Show("gg", NoticeKind.Warning, "SteelSeries GG is running and has the headset dial set to ChatMix. Both apps control the same headset, " +
+                "so GG may overwrite changes made here, including the dial. To use BaseDeck alone, right-click GG's tray icon and choose Quit. " + SonarMicrophone, answers);
         else if (runs && !_ggNoticeDismissed)
-            Notices.Show("gg", NoticeKind.Warning, "SteelSeries GG is running too. Both apps set the same headset, so changes made here may be changed back. " +
+            Notices.Show("gg", NoticeKind.Warning, "SteelSeries GG is running. Both apps control the same headset, so GG may overwrite changes made here. " +
                 "To use BaseDeck alone, right-click GG's tray icon and choose Quit. " + SonarMicrophone, ("OK", () => Answered(ShowGgNotice)));
         else Notices.Remove("gg");
     }
@@ -321,9 +321,9 @@ public partial class MainWindow
         // Half of them live in the headset and would be lost on one that is off.
         RestoreBtn.IsEnabled = CanRestore && !_restoring;
         BackupText.Text = _backup == null
-            ? "The headset's settings are backed up the first time it connects, before BaseDeck changes anything."
-            : _backup.Unwritten is { } why ? $"The headset's old settings couldn't be backed up yet: {why}"
-            : $"BaseDeck backed up the headset's settings as they were on {_backup.Taken:d MMMM yyyy}." + (_headsetOn ? "" : " Switch the headset on to put them back.");
+            ? "Your headset's settings are backed up automatically the first time it connects, before BaseDeck changes anything."
+            : _backup.Unwritten is { } why ? $"The headset's settings couldn't be backed up yet: {why}"
+            : $"BaseDeck backed up your headset settings on {_backup.Taken:MMMM d, yyyy}." + (_headsetOn ? "" : " Turn the headset on to restore them.");
     }
 
     private bool CanRestore => _backup != null && _dev is { ReadOnlyReason: null } && _hs.Station && _headsetOn;
@@ -331,10 +331,10 @@ public partial class MainWindow
     private async void OnRestore(object sender, RoutedEventArgs e)
     {
         if (_backup is not { } b || _restoring) return;
-        if (!Prompt.Confirm(this, "Put old settings back", $"Put back the EQ, output gain, noise control, microphone, light, power, dial and base station settings the headset had on {b.Taken:d MMMM yyyy}?\n\n" +
-                "The volume and your presets stay as they are." +
-                (b.Changes(StationSetting.WirelessMode, _station) ? "\n\nThe wireless mode changes too, so the sound may drop out for a moment." : ""),
-                "Put them back")) return;
+        if (!Prompt.Confirm(this, "Restore original settings", $"Restore the EQ, output gain, noise control, mic, mute light, power, dial, and base station settings backed up on {b.Taken:MMMM d, yyyy}?\n\n" +
+                "Your current volume and saved presets won't be changed." +
+                (b.Changes(StationSetting.WirelessMode, _station) ? "\n\nThis also changes wireless mode, so audio may cut out briefly." : ""),
+                "Restore")) return;
         await RestoreBackupAsync();
     }
 
@@ -364,7 +364,7 @@ public partial class MainWindow
                 AskDial(false);
             }
             await RefreshStateAsync();
-            Notices.Show("backup", NoticeKind.Info, "The headset's old settings are back.", ("OK", () => Notices.Remove("backup")));
+            Notices.Show("backup", NoticeKind.Info, "Original headset settings restored.", ("OK", () => Notices.Remove("backup")));
         }
         finally
         {

@@ -12,16 +12,16 @@
       </Grid.RowDefinitions>
       <DockPanel Margin="0,0,0,12">
         <StackPanel x:Name="AddButtons" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="20,0,0,0">
-          <Button x:Name="PickBtn" Content="Add the game I'm playing…" Style="{StaticResource Primary}" Click="OnPick" ToolTip="Choose from the programs that are open right now"/>
-          <Button x:Name="BrowseBtn" Content="Choose a program…" Click="OnBrowse" Margin="8,0,0,0"/>
+          <Button x:Name="PickBtn" Content="Add the game I'm playing…" Style="{StaticResource Primary}" Click="OnPick" ToolTip="Pick from currently open apps"/>
+          <Button x:Name="BrowseBtn" Content="Browse for program…" Click="OnBrowse" Margin="8,0,0,0"/>
         </StackPanel>
         <StackPanel>
-          <TextBlock Text="A sound for each game" Style="{StaticResource CardTitle}" FontSize="16"/>
+          <TextBlock Text="Game profiles" Style="{StaticResource CardTitle}" FontSize="16"/>
           <TextBlock x:Name="RuleText" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" Margin="0,4,0,0"
-                     Text="A profile plays while its game is in front. Looking at another window for up to 5 minutes changes nothing; after that, or as soon as the game closes, your own sound comes back exactly as it was."/>
+                     Text="Applies a profile while its game is in focus. Switching to another window for up to 5 minutes keeps the profile active; after that, or when the game closes, your normal settings are restored."/>
           <!-- Someone who opens BaseDeck only to change a setting would wait for the profile in vain. -->
           <TextBlock x:Name="RunningText" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" Margin="0,2,0,0"
-                     Text="BaseDeck must be running. Settings can start it at sign-in."/>
+                     Text="BaseDeck needs to be running for game profiles to switch. You can enable startup at sign-in in Settings."/>
         </StackPanel>
       </DockPanel>
 
@@ -52,7 +52,7 @@
         <TextBlock Text="&#xE7FC;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="40" Foreground="{DynamicResource Dim}" HorizontalAlignment="Center"/>
         <TextBlock Text="No games yet" Style="{StaticResource CardTitle}" HorizontalAlignment="Center" Margin="0,10,0,4"/>
         <TextBlock Foreground="{DynamicResource Dim}" TextWrapping="Wrap" TextAlignment="Center"
-                   Text="Start a game, come back here with Alt+Tab and choose &quot;Add the game I'm playing&quot;. Then pick a preset for it, and noise control and sidetone if you like."/>
+                   Text="Launch a game, Alt+Tab back here, and click &quot;Add the game I'm playing&quot;. Then choose its EQ preset, noise control, and sidetone."/>
       </StackPanel>
     </Grid>
   </Border>

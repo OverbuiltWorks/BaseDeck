@@ -56,11 +56,11 @@ internal static class HeadsetIds
     /// <summary>What to tell someone whose only SteelSeries device is one of these; null for nothing useful.</summary>
     public static (string Status, string Advice)? Advice(HandsOff why) => why switch
     {
-        HandsOff.Bootloader => ("Headset is being updated", "A SteelSeries device is in update mode. Let the update finish; BaseDeck leaves it alone until then. " +
+        HandsOff.Bootloader => ("Headset is being updated", "A SteelSeries device is in firmware update mode. Let the update finish; BaseDeck won't touch it until then. " +
             "If no update is running, unplug the device and plug it back in."),
-        HandsOff.Cable => ("Only the charging cable", "The headset is connected by its charging cable only, and it can't be read that way. Plug its base station or USB dongle into this PC."),
-        HandsOff.WrongPortElite => ("Wrong USB port", "The base station is connected through a port that has no controls. Move the USB cable to PC port 1 on the base."),
-        HandsOff.WrongPortOmni => ("Base station is switched away", "The base station isn't switched to the port that has its controls. Set the switch on the base to USB-1."),
+        HandsOff.Cable => ("Only the charging cable", "The headset is connected via its charging cable only, so BaseDeck can't read it. Plug its base station or USB dongle into this PC instead."),
+        HandsOff.WrongPortElite => ("Wrong USB port", "The base station is plugged into a port without PC controls. Move the USB cable to PC port 1 on the base station."),
+        HandsOff.WrongPortOmni => ("Base station is switched away", "The base station isn't switched to the PC control port. Set the switch on the base station to USB-1."),
         _ => null,
     };
 }

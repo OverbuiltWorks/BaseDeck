@@ -305,10 +305,10 @@ internal static class LayoutTests
     [Test] static Task TheWelcomeStaysTrueAfterASoundWasChosen() => WindowTests.Run(null, _ => { }, async r =>
     {
         await r.Connected();
-        Check.True(r.Window.Welcome!.SoundHint.Text.Contains("you hear each one at once") && !r.Window.Welcome.OutputBtn.IsVisible, "the headset is the output");
+        Check.True(r.Window.Welcome!.SoundHint.Text.Contains("click a preset to hear it right away") && !r.Window.Welcome.OutputBtn.IsVisible, "the headset is the output");
         await r.Window.PlayFromWelcomeAsync("Footsteps");
         await Check.Eventually(() => r.Station!.Eq[0] == 8, "Footsteps is on the headset");
-        Check.True(!r.Window.Welcome.StateText.Text.Contains("Nothing on it has been changed") && r.Window.Welcome.StateText.Text.Contains("Go back"), r.Window.Welcome.StateText.Text);
+        Check.True(!r.Window.Welcome.StateText.Text.Contains("Nothing on it has been changed") && r.Window.Welcome.StateText.Text.Contains("Original settings"), r.Window.Welcome.StateText.Text);
     });
 
     [Test] static void TheTrayMessageFits() => Check.True(MainWindow.TrayHint.Length <= 255, "Windows cuts off longer ones");

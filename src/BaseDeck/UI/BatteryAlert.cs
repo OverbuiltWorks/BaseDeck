@@ -15,9 +15,9 @@ internal sealed class BatteryAlert
         int mark = battery <= 13 ? 13 : battery <= 25 ? 25 : 100;
         if (mark >= _said) return null;
         _said = mark;
-        string what = battery == 0 && amount != null ? "It is nearly empty." : $"{amount ?? $"{battery}%"} left.";
+        string what = battery == 0 && amount != null ? "Battery is nearly empty." : $"{amount ?? $"{battery}%"} left.";
         what = char.ToUpperInvariant(what[0]) + what[1..];
         if (!swappable) return $"{what} Plug in the headset's USB-C cable.";
-        return spare is >= 50 ? $"{what} The spare in the base station is at {spare}%: swap it in." : $"{what} Plug in the headset's USB-C cable or charge a spare battery.";
+        return spare is >= 50 ? $"{what} Your spare battery in the base station is at {spare}% if you want to swap it." : $"{what} Plug in the USB-C cable or charge a spare battery.";
     }
 }

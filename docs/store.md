@@ -7,7 +7,7 @@ The package is prepared, not submitted. It has never been installed or run as a 
 | | |
 |---|---|
 | Installing, removing, updating | Done by Windows. The app hides its own installer |
-| Start at sign-in | Windows' own startup setting instead of the registry. If it was turned off in Windows' Settings, only the user can turn it on again there; the app says so |
+| Start at sign-in | Uses the Windows startup task API instead of the registry. If disabled in Windows Settings, only the user can re-enable it there (BaseDeck explains this) |
 | Settings, presets, headset backup | In a private folder that Windows deletes with the app. Settings > About says so and saves a copy in Documents; after installing again, the app offers to take it back |
 | Signing | Done by the Store. No certificate is needed |
 
@@ -24,10 +24,10 @@ The package is prepared, not submitted. It has never been installed or run as a 
 
 4. Try it before you submit. Turn on developer mode in Windows, then `Add-AppxPackage -Register .\release\1.1.0-store\work\x64\AppxManifest.xml`. Check with the headset connected:
    - It finds the headset, and the volume keys work.
-   - Start at sign-in: tick it, sign out and in; the app must start in the tray without opening its window.
-   - Turn it off in Windows' Settings > Apps > Startup: the app must say so.
-   - Save a copy, remove the app, register it again, start it: it must offer the copy.
-   - A copy installed with the setup file must notice the Store version, and the other way round.
+   - Start at sign-in: check it, sign out and back in, and verify BaseDeck starts minimized in the tray.
+   - Disable it in Windows Settings > Apps > Startup and verify the app reflects that state.
+   - Save a backup copy, uninstall the package, re-register, and launch to verify the restore prompt appears.
+   - Verify a setup.exe install detects the Store package and vice versa.
 
    Before you remove it, run the Windows App Certification Kit from the Windows SDK on the installed app. In a PowerShell window with administrator rights:
 
@@ -44,56 +44,56 @@ The package is prepared, not submitted. It has never been installed or run as a 
 
 **Name:** BaseDeck
 
-**Short description:** Small control app for the SteelSeries Arctis Nova Pro Wireless: equalizer, game and chat mix, a sound for each game, microphone, battery and Windows volume.
+**Short description:** Lightweight control app for the SteelSeries Arctis Nova Pro Wireless: hardware EQ, game/chat mix, per-game profiles, microphone cleanup, battery status, and Windows volume.
 
 **Description:**
 
-> An independent app, not made or endorsed by SteelSeries. It controls one headset: the SteelSeries Arctis Nova Pro Wireless with its base station, connected by USB. Some other Arctis Nova headsets are recognised and shown, but nothing is changed on them.
+> An independent open-source app, not affiliated with or endorsed by SteelSeries. Controls the SteelSeries Arctis Nova Pro Wireless via its USB base station, and displays read-only status for other Arctis Nova models.
 >
-> BaseDeck is small and starts quickly. It needs no account, shows no advertising and collects nothing.
+> BaseDeck is lightweight, launches quickly, and runs locally without an account, ads, or telemetry.
 >
-> Equalizer: ten bands, stored in the base station itself, so the sound is the same in every app, in every game and on a console. Presets are included, and you can save your own.
+> Equalizer: 10-band EQ stored directly in the base station so your tuning carries over across every app, game, and connected console. Includes built-in presets, custom saves, and import/export.
 >
-> Game and chat: turn the game down against the call, or the other way round, with Windows' own volume for each program.
+> Game and chat mix: lower game audio against voice chat (or the other way around) using Windows per-app volume, without virtual audio devices.
 >
-> A sound for each game: it plays while the game is in front, and your own comes back afterwards.
+> Game profiles: switch EQ, noise control, and sidetone automatically while a game is in focus, then restore your normal settings when it closes.
 >
-> Microphone: noise removal, voice shaping and even loudness for voice chats. This needs a virtual audio cable, a separate free driver.
+> Microphone: noise removal, voice EQ, and loudness leveling for voice apps (requires a free virtual audio cable).
 >
-> Headset: noise cancelling and transparency, sidetone, microphone volume, output gain and the auto-off timer.
+> Headset controls: noise canceling, transparency, sidetone, mic volume, output gain, and auto-off timer.
 >
-> Battery: the headset and the spare battery at a glance, with a message before they run out.
+> Battery: monitor headset and spare battery levels in the main window and tray, with low-battery alerts.
 >
-> Volume: your keyboard's volume keys and Windows' volume slider change the volume of the headset itself.
+> Windows volume: use your keyboard volume keys and Windows volume slider to control the headset's real hardware volume.
 >
-> Safe: BaseDeck saves the headset's settings before its first change and puts them back with one button. It never updates the firmware.
+> Automatic backup: BaseDeck backs up your headset's original settings before making any change and lets you restore them in one click. It never updates firmware.
 >
-> No headset at hand? Settings > About > Open the demo shows the app with a simulated one.
+> No headset handy? Open Settings > About > Open demo to explore the full app with a simulated headset.
 
-**What's new:** leave it empty the first time. Later a few lines, 1,500 characters at most.
+**What's new:** leave blank for initial submission; keep future notes concise (under 1,500 characters).
 
-**Search terms** (seven at most, no names of other products): headset, equalizer, EQ presets, noise cancelling, headset battery, microphone, volume
+**Search terms** (up to 7, no third-party brand names): headset, equalizer, EQ presets, noise canceling, headset battery, microphone, volume
 
-**Category:** Utilities & tools. **Price:** free. **Privacy policy:** https://github.com/OverbuiltWorks/BaseDeck/blob/main/docs/privacy.md. Programs like this one always need the address, also when they collect nothing. **Support:** https://github.com/OverbuiltWorks/BaseDeck/issues
+**Category:** Utilities & tools. **Price:** free. **Privacy policy:** https://github.com/OverbuiltWorks/BaseDeck/blob/main/docs/privacy.md (required by Partner Center even when no data is collected). **Support:** https://github.com/OverbuiltWorks/BaseDeck/issues
 
-**Personal information:** No. **Age rating:** nothing applies; no contact between users, no purchases.
+**Personal information:** No. **Age rating:** standard all-ages questionnaire (no user-to-user contact or purchases).
 
 ## Notes for certification
 
-> This app controls a USB headset base station (SteelSeries Arctis Nova Pro Wireless). You don't need the hardware to test it:
+> This app controls a USB headset base station (SteelSeries Arctis Nova Pro Wireless). Hardware is not required for testing:
 >
-> 1. Start the app. Without the headset it says that no base station was found.
-> 2. Go to Settings and press "Open the demo" under About. Or press Windows+R and enter: BaseDeck.exe --demo
-> 3. A second window opens with a simulated headset. Everything can be tried there: presets, sliders, noise control, battery. No device and no Windows setting is changed.
+> 1. Launch the app. Without hardware connected, it reports that no base station was found.
+> 2. Open Settings and click "Open demo" under About (or press Windows+R and run: BaseDeck.exe --demo).
+> 3. A second window opens with a simulated headset where presets, sliders, noise control, and battery status can all be tested without changing any real device or Windows setting.
 >
-> The app keeps running in the notification area when its window is closed. To quit: right-click its icon and choose Exit.
+> Closing the window minimizes BaseDeck to the system tray when background features are enabled. Right-click the tray icon and choose Exit to quit.
 >
-> Start at sign-in is off until the user ticks it under Settings.
+> Start at sign-in is disabled by default until enabled under Settings.
 
-**Why runFullTrust** (Partner Center asks): Desktop app (WPF). It talks to the base station through the Windows HID API and reads and sets volumes through Windows Core Audio. If the user turns it on, it cleans up the microphone and plays the result into a virtual audio cable. It shows a tray icon and handles the volume keys if the user wants that. No administrator rights, no driver, no service.
+**Why runFullTrust** (Partner Center prompt): Desktop WPF app. Communicates with the USB base station via Windows HID APIs and reads/adjusts app volumes through Windows Core Audio. Optional microphone cleanup routes processed audio to a user-installed virtual audio cable. Includes a system tray icon and optional media-key volume hook. Runs under standard user privileges without administrator rights, kernel drivers, or background services.
 
 ## Rules that limit what the Store version may do
 
-- Only documented Windows interfaces. Switching Windows' default sound device, for example, has no documented one: if a version does that, the Store package must leave it out (`StorePackage.Running`).
+- Only documented Windows interfaces. Switching the default Windows sound device, for example, has no documented API; if a future version adds that, the Store package must exclude it (`StorePackage.Running`).
 - Other products' names only to say what the app works with, never in the name or the search terms.
 - The privacy policy must stay true. Something that connects to the internet by itself would need a new text.

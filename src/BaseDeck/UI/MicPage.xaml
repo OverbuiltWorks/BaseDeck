@@ -47,7 +47,7 @@
         <StackPanel>
           <TextBlock Text="Your voice in calls and games" Style="{StaticResource CardTitle}"/>
           <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,3,0,12"
-                     Text="BaseDeck cleans up your voice and plays it into a virtual cable. The other program listens at the far end of the cable, as if it were a microphone."/>
+                     Text="BaseDeck cleans up your mic audio and routes it into a virtual audio cable, which other apps can select as a microphone."/>
 
           <Grid Margin="0,0,0,14">
             <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -59,8 +59,8 @@
                       ToolTip="Opens https://vb-audio.com/Cable/ in your browser"/>
               <StackPanel x:Name="WrongOutput" Visibility="Collapsed">
                 <TextBlock Foreground="{DynamicResource Warn}" TextWrapping="Wrap" Margin="0,6,0,0"
-                           Text="Windows plays all sound into the cable now, so you hear nothing. This often happens when a cable is installed. Choose the headset as the output in Windows' sound settings."/>
-                <Button Content="Windows' sound settings…" Style="{StaticResource Small}" Click="OnSoundSettings"/>
+                           Text="Windows is currently routing all audio into the virtual cable, so you won't hear anything. This often happens right after installing a virtual cable. Switch your output back to the headset in Windows sound settings."/>
+                <Button Content="Windows sound settings…" Style="{StaticResource Small}" Click="OnSoundSettings"/>
               </StackPanel>
             </StackPanel>
           </Grid>
@@ -69,9 +69,9 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition/></Grid.ColumnDefinitions>
             <Border x:Name="Mark2" Style="{StaticResource StepMark}"/>
             <StackPanel Grid.Column="1">
-              <TextBlock Text="Switch it on" Style="{StaticResource StepTitle}"/>
+              <TextBlock Text="Turn it on" Style="{StaticResource StepTitle}"/>
               <CheckBox x:Name="OnCheck" Margin="0,3,0,0" Checked="OnSwitch" Unchecked="OnSwitch">
-                <TextBlock Text="Send my voice to other programs" TextWrapping="Wrap"/>
+                <TextBlock Text="Send my voice to other apps" TextWrapping="Wrap"/>
               </CheckBox>
               <TextBlock x:Name="StateText" TextWrapping="Wrap" Margin="26,5,0,0" AutomationProperties.LiveSetting="Polite"/>
               <Button x:Name="PrivacyBtn" Content="Open privacy settings" Style="{StaticResource Small}" Margin="26,8,0,0" Click="OnPrivacy" Visibility="Collapsed"/>
@@ -89,7 +89,7 @@
                 <ui:LevelBar x:Name="LevelAfter" Grid.Row="1" Grid.Column="1" Style="{StaticResource Level}" Foreground="{DynamicResource Good}" AutomationProperties.Name="Level of what others hear"/>
               </Grid>
               <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="26,9,0,0"
-                         Text="While this is on, the microphone is open and Windows shows its microphone icon near the clock. Others hear you 0.1 to 0.2 seconds later. The PC may not go to sleep by itself. If you exit BaseDeck, they hear nothing until you start it again."/>
+                         Text="While enabled, your mic stays active (Windows shows the mic icon near the clock), adds about 0.1 to 0.2 seconds of delay, and may prevent the PC from sleeping automatically. If you exit BaseDeck, other apps won't receive mic audio until you open it again."/>
             </StackPanel>
           </Grid>
 
@@ -97,11 +97,11 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition/></Grid.ColumnDefinitions>
             <Border x:Name="Mark3" Style="{StaticResource StepMark}"/>
             <StackPanel Grid.Column="1">
-              <TextBlock Text="Choose it where you talk" Style="{StaticResource StepTitle}"/>
-              <TextBlock TextWrapping="Wrap"><Run Text="In Discord, Teams, Zoom or any other program, choose "/><Run x:Name="FarEndText" FontWeight="SemiBold" Text="CABLE Output"/><Run Text=" as the microphone. In Discord it is under User Settings &gt; Voice &amp; Video &gt; Input Device. Turn off the program's own noise suppression: two in a row harm your voice."/></TextBlock>
+              <TextBlock Text="Select it in your apps" Style="{StaticResource StepTitle}"/>
+              <TextBlock TextWrapping="Wrap"><Run Text="In Discord, Teams, Zoom, or any other app, select "/><Run x:Name="FarEndText" FontWeight="SemiBold" Text="CABLE Output"/><Run Text=" as your microphone (in Discord: User Settings &gt; Voice &amp; Video &gt; Input Device). Turn off the app's built-in noise suppression so it doesn't double-process your voice."/></TextBlock>
               <TextBlock x:Name="ListenText" TextWrapping="Wrap" Margin="0,5,0,0" Foreground="{DynamicResource Good}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
               <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,5,0,0"
-                         Text="A game without a microphone setting uses Windows' default input. You can set that to the same name in Windows' sound settings."/>
+                         Text="Games without their own mic setting use the Windows default input, which you can set to the same device in Windows sound settings."/>
             </StackPanel>
           </Grid>
         </StackPanel>
@@ -113,7 +113,7 @@
           <StackPanel>
             <TextBlock Text="Hear yourself" Style="{StaticResource CardTitle}"/>
             <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,3,0,0"
-                       Text="Records 8 seconds and plays them on your headset. Works without a cable. The recording is never saved and is gone when you leave this page."/>
+                       Text="Records 8 seconds and plays it back on your headset so you can test settings without a virtual cable. Nothing is saved to disk, and the clip is cleared when you leave this page."/>
             <WrapPanel>
               <Button x:Name="RecordBtn" Content="Record 8 seconds" Style="{StaticResource Small}" Click="OnRecord"/>
               <Button x:Name="BeforeBtn" Content="Play raw recording" Style="{StaticResource Small}" Click="OnPlayBefore" IsEnabled="False"/>
@@ -142,25 +142,25 @@
             <CheckBox x:Name="EvenCheck" Margin="0,14,0,0" Checked="OnOption" Unchecked="OnOption">
               <TextBlock Text="Even out loudness" TextWrapping="Wrap"/>
             </CheckBox>
-            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="26,2,0,0" Text="Quiet words get louder, shouting gets quieter."/>
+            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="26,2,0,0" Text="Boosts quiet speech and softens loud peaks."/>
             <CheckBox x:Name="GateCheck" Margin="0,10,0,0" Checked="OnOption" Unchecked="OnOption">
               <TextBlock Text="Silence between words" TextWrapping="Wrap"/>
             </CheckBox>
-            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="26,2,0,0" Text="Mutes you while you don't speak, so typing isn't heard then. Others hear you another 0.2 seconds later."/>
+            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="26,2,0,0" Text="Mutes the mic when you aren't speaking to block keyboard noise. Adds about 0.2 seconds of delay."/>
             <Button x:Name="MoreBtn" Content="More" Style="{StaticResource Small}" Margin="0,12,0,0" Click="OnMore"/>
 
             <StackPanel x:Name="MorePanel" Visibility="Collapsed">
               <DockPanel Margin="0,14,0,6">
-                <Button x:Name="FlatBtn" DockPanel.Dock="Right" Content="Reset" AutomationProperties.Name="Reset the fine-tuning" Click="OnFlat"/>
-                <TextBlock Text="Fine-tune the voice" Style="{StaticResource Section}" Margin="0" VerticalAlignment="Center"/>
+                <Button x:Name="FlatBtn" DockPanel.Dock="Right" Content="Reset" AutomationProperties.Name="Reset voice EQ fine-tuning" Click="OnFlat"/>
+                <TextBlock Text="Fine-tune voice EQ" Style="{StaticResource Section}" Margin="0" VerticalAlignment="Center"/>
               </DockPanel>
               <UniformGrid x:Name="BandHost" Columns="5"/>
               <TextBlock Text="Microphone" Style="{StaticResource Section}"/>
               <ComboBox x:Name="MicrophoneBox" AutomationProperties.Name="Microphone to use" SelectionChanged="OnDevice"/>
-              <TextBlock Text="Play the voice into" Style="{StaticResource Section}"/>
-              <ComboBox x:Name="OutputBox" AutomationProperties.Name="Output to play the voice into" SelectionChanged="OnDevice"/>
+              <TextBlock Text="Output device" Style="{StaticResource Section}"/>
+              <ComboBox x:Name="OutputBox" AutomationProperties.Name="Output device for processed voice" SelectionChanged="OnDevice"/>
               <TextBlock x:Name="OutputNote" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"
-                         Text="This is not a virtual cable. Your voice is played out loud there, and no program can use it as a microphone."/>
+                         Text="This isn't a virtual cable. Your voice will play through this output, and other apps won't be able to use it as a microphone."/>
             </StackPanel>
           </StackPanel>
         </Border>

@@ -25,8 +25,8 @@ internal sealed class RunKeyStart(IUserRegistry registry, string? exe) : IStartA
         var command = registry.Get(Setup.RunKey, AppEnv.Id) as string;
         var note = ProblemOf(command, registry.Get(Setup.ApprovedKey, AppEnv.Id) as byte[], exe);
         if (note == null && EarlierStarts)
-            note = command == null ? $"{EarlierApp.Title}, the earlier version, starts at sign-in. Check this to start {AppEnv.Title} instead."
-                : $"{EarlierApp.Title}, the earlier version, starts at sign-in too. Click Retry to switch startup to {AppEnv.Title}.";
+            note = command == null ? $"{EarlierApp.Title} (the earlier version) is set to start at sign-in. Check this to start {AppEnv.Title} instead."
+                : $"{EarlierApp.Title} (the earlier version) also starts at sign-in. Click Retry to switch startup to {AppEnv.Title}.";
         return Task.FromResult((command != null, note));
     }
 
@@ -77,10 +77,10 @@ internal sealed class StartupTaskStart(IStartupTask task, Func<string?> otherCop
         var state = await task.StateAsync();
         return (state is StartupState.Enabled or StartupState.EnabledByPolicy, state switch
         {
-            StartupState.DisabledByUser => "Turned off in Windows. Turn it on in Settings > Apps > Startup.",
-            StartupState.DisabledByPolicy => "Turned off by the administrator of this PC.",
-            StartupState.EnabledByPolicy => "Turned on by the administrator of this PC.",
-            _ => otherCopy() is { Length: > 0 } ? "Another copy, not from the Store, starts at sign-in too. Remove it in Settings > Apps, or turn it off in Task Manager under Startup apps." : null,
+            StartupState.DisabledByUser => "Turned off in Windows. Re-enable it in Settings > Apps > Startup.",
+            StartupState.DisabledByPolicy => "Disabled by your PC's administrator.",
+            StartupState.EnabledByPolicy => "Enabled by your PC's administrator.",
+            _ => otherCopy() is { Length: > 0 } ? "A non-Store copy of BaseDeck is also set to start at sign-in. Uninstall it in Settings > Apps or disable it in Task Manager under Startup apps." : null,
         });
     }
 

@@ -43,7 +43,7 @@ internal static class StoreTests
         Check.True((await start.ReadAsync()) is (true, { } b) && b.Contains("administrator"), "policy on");
         task.State = StartupState.Enabled;
         other = "\"D:\\x.exe\" --minimized";
-        Check.True((await start.ReadAsync()).Note!.Contains("Another copy"), "a second one from outside the Store");
+        Check.True((await start.ReadAsync()).Note!.Contains("non-Store copy"), "a second one from outside the Store");
     }
 
     [Test] static void WhateverWindowsRefusesIsAnExceptionTheAppExpects()
@@ -133,7 +133,7 @@ internal static class StoreTests
         await Ui.Idle(100);
         try
         {
-            Check.True(w.StartupNote.Text.Contains("doesn't say"), "note: " + w.StartupNote.Text);
+            Check.True(w.StartupNote.Text.Contains("didn't report"), "note: " + w.StartupNote.Text);
             w.StartupCheck.IsChecked = true;
             await Check.Eventually(() => w.Notices.IsShown("startup") && w.StartupCheck.IsChecked == false, "told");
         }

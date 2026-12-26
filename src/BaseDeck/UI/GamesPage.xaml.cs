@@ -149,14 +149,14 @@ public partial class GamesPage : UserControl
         bool gone = g.Preset != null && GameSound.Of(g, presets) == null;
         var mine = sounds;
         if (g.Preset != null && !sounds.Any(c => g.Preset.Equals(c.Key)))
-            mine = [new(g.Preset, gone ? g.Preset.Split('|')[^1] + " (gone)" : GameSound.Of(g, presets)!.Value.Name), .. sounds];
+            mine = [new(g.Preset, gone ? g.Preset.Split('|')[^1] + " (missing)" : GameSound.Of(g, presets)!.Value.Name), .. sounds];
         var eq = Combo(2, "EQ", mine, g.Preset, key =>
         {
             if (key is string k && presets.FirstOrDefault(p => p.Key == k) is { } p) g.Use(p);
             else (g.Preset, g.PresetFile) = (key as string, null);
             ShowNote(g);
         });
-        var noise = Combo(3, "Noise control", [new(null, Leave), new(NoiseMode.Off, "Off"), new(NoiseMode.Transparency, "Transparency"), new(NoiseMode.Anc, "Noise cancelling")], g.Noise, key => g.Noise = key as NoiseMode?);
+        var noise = Combo(3, "Noise control", [new(null, Leave), new(NoiseMode.Off, "Off"), new(NoiseMode.Transparency, "Transparency"), new(NoiseMode.Anc, "Noise canceling")], g.Noise, key => g.Noise = key as NoiseMode?);
         var sidetone = Combo(4, "Sidetone", [new(null, Leave), .. SidetoneNames.Select((n, i) => new Choice(i, n))], g.Sidetone, key => g.Sidetone = key as int?);
         eq.SetBinding(ToolTipProperty, new System.Windows.Data.Binding("SelectedItem.Name") { Source = eq }); // the name of a preset can be longer than the list is wide
         foreach (var c in new[] { eq, noise, sidetone }) grid.Children.Add(c);
@@ -275,10 +275,10 @@ public partial class GamesPage : UserControl
     {
         if (_rows.FirstOrDefault(r => r.Game == g) is not { } row) return;
         bool gone = row.PresetGone && row.Eq.SelectedIndex == 0;
-        (string text, string brush) = gone ? ("Its preset is gone: choose another", "Warn")
-            : !g.On ? ("Switched off", "Dim")
-            : g == _playing ? ("Playing now", "Good")
-            : g is { Preset: null, Noise: null, Sidetone: null } ? ("Nothing chosen for it yet", "Warn")
+        (string text, string brush) = gone ? ("Preset missing. Choose another.", "Warn")
+            : !g.On ? ("Disabled", "Dim")
+            : g == _playing ? ("Active now", "Good")
+            : g is { Preset: null, Noise: null, Sidetone: null } ? ("No settings chosen yet", "Warn")
             : (g.Exe, "Dim");
         row.Note.Text = text;
         row.Note.ToolTip = g.Path.Length > 0 ? g.Path : null;

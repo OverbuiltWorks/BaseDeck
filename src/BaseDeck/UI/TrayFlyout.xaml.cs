@@ -184,7 +184,7 @@ public partial class TrayFlyout : Window
             MicMuteBtn.IsEnabled = canSet && !stuck;
             MicIcon.Text = micMuted ? "\uEC54" : "\uE720";
             MicIcon.Use(TextBlock.ForegroundProperty, micMuted ? "Warn" : "Fg");
-            MicMuteBtn.ToolTip = stuck ? "Muted with the button on the headset. Press it again to unmute." : micMuted ? "Unmute microphone" : "Mute microphone";
+            MicMuteBtn.ToolTip = stuck ? "Muted on the headset. Press the headset's mute button to unmute." : micMuted ? "Unmute microphone" : "Mute microphone";
             System.Windows.Automation.AutomationProperties.SetName(MicMuteBtn, micMuted ? "Unmute microphone" : "Mute microphone");
             if (s.MicVolume is int mv) SetSlider(MicSlider, mv);
             if (!MicSlider.IsMouseCaptureWithin) MicText.Text = live && s.MicVolume is int m ? $"{m}%" : "–";

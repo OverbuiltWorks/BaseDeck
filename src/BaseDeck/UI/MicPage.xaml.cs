@@ -20,10 +20,10 @@ public partial class MicPage : UserControl
     private static readonly string[] NoiseNames = ["Off", "Light", "Medium", "Strong"];
     private static readonly string[] NoiseNotes =
     [
-        "Others hear everything the microphone picks up.",
-        "Takes the edge off a fan or a PC.",
-        "Quiet background, natural voice. Right for most rooms.",
-        "Removes all it can. A quiet voice may sound thin. Against typing, also turn on Silence between words.",
+        "No noise reduction. Others hear everything your mic picks up.",
+        "Softens light background noise like fans or a PC.",
+        "Keeps your voice natural while cutting steady room noise. Best for most setups.",
+        "Maximum noise reduction. Quiet speech may sound thinner; pair with Silence between words to block typing.",
     ];
 
     private readonly RadioButton[] _noise = new RadioButton[4], _shapes = new RadioButton[VoiceSettings.Shapes.Length];
@@ -85,7 +85,7 @@ public partial class MicPage : UserControl
         var slider = _bands[i] = new Slider
         {
             Style = (Style)FindResource("EqSlider"), Height = 96, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 4),
-            Minimum = -VoiceSettings.MaxBandGain, Maximum = VoiceSettings.MaxBandGain, ToolTip = "Double-click to set to 0",
+            Minimum = -VoiceSettings.MaxBandGain, Maximum = VoiceSettings.MaxBandGain, ToolTip = "Double-click to reset to 0 dB",
         };
         slider.MouseDoubleClick += (_, _) => slider.Value = 0;
         slider.KeepFinger();
@@ -196,8 +196,8 @@ public partial class MicPage : UserControl
     private void FillDevices()
     {
         _filling = true;
-        Fill(MicrophoneBox, "The headset's microphone", VoiceDevices.UsableMicrophones(_microphones), _prefs.Microphone, "The chosen microphone (not connected)");
-        Fill(OutputBox, "The virtual cable", VoiceDevices.UsableOutputs(_outputs), _prefs.Output, "The chosen output (not connected)");
+        Fill(MicrophoneBox, "Headset microphone", VoiceDevices.UsableMicrophones(_microphones), _prefs.Microphone, "Selected microphone (not connected)");
+        Fill(OutputBox, "Virtual cable", VoiceDevices.UsableOutputs(_outputs), _prefs.Output, "Selected output (not connected)");
         _filling = false;
 
         static void Fill(ComboBox box, string standard, SoundDevice[] devices, string? chosen, string missing)
@@ -240,7 +240,7 @@ public partial class MicPage : UserControl
     {
         bool show = _prefs.On && !_start.On, focused = StartBtn.IsKeyboardFocused;
         StartPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        StartText.Say(show ? "BaseDeck doesn't start with Windows. After a restart others hear nothing until you open it." + (_start.Note?.Length > 0 ? " " + _start.Note : "") : "");
+        StartText.Say(show ? "BaseDeck isn't set to start with Windows. After a restart, other apps won't receive mic audio until you open it." + (_start.Note?.Length > 0 ? " " + _start.Note : "") : "");
         if (!show && focused) OnCheck.Focus(); // the button is gone
     }
 
@@ -278,17 +278,17 @@ public partial class MicPage : UserControl
         var output = VoiceDevices.Output(_outputs, _prefs.Output);
         bool cable = output?.IsCable == true;
         Mark(Mark1, 1, cable);
-        CableText.Text = _lookFailed ? "Windows' sound service doesn't answer, so BaseDeck can't look for one. Restart the PC."
-            : !_looked ? "Looking for one…"
+        CableText.Text = _lookFailed ? "Windows Audio isn't responding, so BaseDeck can't check for a virtual cable. Restart your PC."
+            : !_looked ? "Checking for a virtual cable…"
             : cable ? $"Found: {output!.Name}"
-            : output != null ? $"The voice goes to {output.Name}, which you chose under More. That is not a virtual cable."
-            : "None found. VB-CABLE is a small driver by VB-Audio; it's free, and they ask for a donation if you like it. Unpack the download, start the setup as administrator and restart the PC.";
+            : output != null ? $"Voice output is routed to {output.Name} (selected under More), which isn't a virtual cable."
+            : "None found. Download VB-CABLE (free donationware by VB-Audio), extract it, run setup as administrator, and restart your PC.";
         GetCableBtn.Visibility = _looked && !_lookFailed && !cable ? Visibility.Visible : Visibility.Collapsed;
         OutputNote.Visibility = output is { IsCable: false } ? Visibility.Visible : Visibility.Collapsed;
 
         var (text, colour) = Describe(_engine, _prefs, WhySilent);
         Mark(Mark2, 2, Working);
-        StateText.Say(_engine.State == VoiceState.Off && _test.State == TestState.Recording ? "Off. The microphone is open for the recording only." : text);
+        StateText.Say(_engine.State == VoiceState.Off && _test.State == TestState.Recording ? "Off. The microphone is only open while recording." : text);
         StateText.Use(TextBlock.ForegroundProperty, colour);
         PrivacyBtn.Visibility = _engine.State == VoiceState.Blocked ? Visibility.Visible : Visibility.Collapsed;
 
@@ -301,18 +301,18 @@ public partial class MicPage : UserControl
     internal static (string Text, string Colour) Describe(VoiceEngine engine, VoicePreferences prefs, string? whySilent = null) => engine.State switch
     {
         // It was in use, so a program may still be set to it.
-        VoiceState.Off when prefs.Used => ("Off. The microphone is closed. Programs that listen to the cable hear nothing: choose your real microphone in them, or switch this on.", "Dim"),
-        VoiceState.Off => ("Off. The microphone is closed.", "Dim"),
+        VoiceState.Off when prefs.Used => ("Off. Microphone closed. Apps listening to the virtual cable will hear nothing; switch them back to your real mic or turn this on.", "Dim"),
+        VoiceState.Off => ("Off. Microphone closed.", "Dim"),
         VoiceState.Starting => ("Starting…", "Dim"),
-        VoiceState.On when engine.Plain => ("On, but the processing stopped working. Others hear your plain microphone. Switch it off and on to try again.", "Warn"),
+        VoiceState.On when engine.Plain => ("On, but voice processing failed. Others are hearing your raw mic. Toggle this off and on to retry.", "Warn"),
         VoiceState.On when whySilent != null => ($"On, but {whySilent}.", "Warn"),
-        VoiceState.On => ("On. Other programs can hear you.", "Good"),
-        VoiceState.NoMicrophone => (prefs.Microphone == null ? "Waiting for the headset's microphone. Check that the base station is connected by USB."
-            : "Waiting for the microphone you chose under More. Plug it in, or choose another one.", "Warn"),
-        VoiceState.NoCable => (prefs.Output == null ? "Waiting for a virtual cable. See step 1." : "Waiting for the output you chose under More. Plug it in, or choose another one.", "Warn"),
-        VoiceState.Blocked => ("Windows blocks the microphone. In its privacy settings, turn on microphone access, also for desktop apps.", "Warn"),
+        VoiceState.On => ("On. Other apps can hear you.", "Good"),
+        VoiceState.NoMicrophone => (prefs.Microphone == null ? "Waiting for the headset microphone. Check that the base station is connected via USB."
+            : "Waiting for the microphone selected under More. Connect it or pick another.", "Warn"),
+        VoiceState.NoCable => (prefs.Output == null ? "Waiting for a virtual cable. See step 1." : "Waiting for the output selected under More. Connect it or pick another.", "Warn"),
+        VoiceState.Blocked => ("Windows is blocking microphone access. Enable microphone access for desktop apps in Privacy settings.", "Warn"),
         VoiceState.InUse => ("Another app has exclusive access to the mic or virtual cable. Close it to reconnect automatically.", "Warn"),
-        _ => ("The microphone or the cable isn't answering. BaseDeck keeps trying.", "Warn"),
+        _ => ("The microphone or virtual cable isn't responding. BaseDeck will keep retrying.", "Warn"),
     };
 
     private static void Mark(Border mark, int number, bool done)
@@ -416,20 +416,20 @@ public partial class MicPage : UserControl
         AutomationProperties.SetName(AfterBtn, state == TestState.PlayingAfter ? "Stop playing" : "Play the recording with processing");
         string? mute = recording ? WhySilent : null;
         bool silent = have && _test.Silent, problem = _test.Problem != null || _test.NoHeadset || mute != null || silent;
-        TestText.Say(_test.NoHeadset ? "The headset can't play it right now. Check that it is on, and listed as an output in Windows."
+        TestText.Say(_test.NoHeadset ? "The headset can't play audio right now. Make sure it's turned on and enabled as a Windows output."
             : _test.Problem switch
             {
-                VoiceState.Blocked => "Windows blocks the microphone. In its privacy settings, turn on microphone access, also for desktop apps.",
+                VoiceState.Blocked => "Windows is blocking microphone access. Enable microphone access for desktop apps in Privacy settings.",
                 VoiceState.InUse => "Another app has exclusive access to the microphone. Close it and try again.",
-                VoiceState.NoMicrophone => _prefs.Microphone == null ? "The headset's microphone isn't there. Check that the base station is connected by USB." : "The microphone you chose under More isn't there.",
-                not null => "The microphone isn't answering. Unplug it, plug it back in and try again.",
-                null when mute != null => $"Nothing can be heard: {mute}.",
-                null when silent => WhySilent is { } why ? $"The recording is silent: {why}." : "The recording is silent. Check the microphone's volume on the Headset page and the microphone chosen under More.",
-                null when recording => "Speak now, and stay quiet for a moment too.",
-                null when state == TestState.PlayingBefore => "This is your microphone as it is.",
-                null when state == TestState.PlayingAfter => "This is what others hear.",
-                null when state == TestState.Ready => "Compare the two. Change something below and play it again.",
-                _ => "Say a few sentences, then compare before and after.",
+                VoiceState.NoMicrophone => _prefs.Microphone == null ? "Headset microphone not found. Make sure the base station is connected via USB." : "The microphone selected under More isn't connected.",
+                not null => "The microphone isn't responding. Unplug it, plug it back in, and try again.",
+                null when mute != null => $"No audio coming through: {mute}.",
+                null when silent => WhySilent is { } why ? $"The recording is silent: {why}." : "The recording is silent. Check your mic volume on the Headset page and the device selected under More.",
+                null when recording => "Speak normally, then pause for a second to test background noise.",
+                null when state == TestState.PlayingBefore => "Playing your raw microphone.",
+                null when state == TestState.PlayingAfter => "Playing what others hear.",
+                null when state == TestState.Ready => "Compare raw vs. processed. Adjust settings below and play again.",
+                _ => "Record a few sentences, then compare before and after.",
             });
         TestText.Use(TextBlock.ForegroundProperty, problem ? "Warn" : "Fg");
         ShowState();

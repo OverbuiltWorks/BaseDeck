@@ -14,10 +14,10 @@ namespace BaseDeck.SetupFile
         /// <param name="forArm">This file carries the ARM version.</param>
         public static string WhyNot(int build, ushort machine, bool forArm)
         {
-            if (build < Windows1903) return "BaseDeck needs Windows 11, or Windows 10 version 1903 or newer. This PC has an older Windows: update it first.";
-            if (machine != X64 && machine != Arm64) return "BaseDeck needs a 64-bit Windows. This PC has a 32-bit one.";
-            if (forArm && machine == X64) return "This download is for PCs with an ARM processor. Get the normal one, without \"arm64\" in its name.";
-            if (!forArm && machine == Arm64 && build < Windows11) return "This PC has an ARM processor. Get the download with \"arm64\" in its name.";
+            if (build < Windows1903) return "BaseDeck requires Windows 11, or Windows 10 version 1903 or newer. This PC is running an older Windows version; update Windows first.";
+            if (machine != X64 && machine != Arm64) return "BaseDeck requires 64-bit Windows. This PC is running 32-bit Windows.";
+            if (forArm && machine == X64) return "This installer is for ARM64 PCs. Download the standard x64 installer (without \"arm64\" in the filename).";
+            if (!forArm && machine == Arm64 && build < Windows11) return "This PC has an ARM processor. Download the ARM64 installer (with \"arm64\" in the filename).";
             return null;
         }
 
@@ -35,10 +35,10 @@ namespace BaseDeck.SetupFile
             switch (win32Error)
             {
                 // Disk full, in its two forms.
-                case 39: case 112: return "The drive is full. Free some space and open this file again.";
+                case 39: case 112: return "The drive is full. Free up some space and run this file again.";
                 // Blocked by a policy, by Smart App Control, or by a virus scanner.
-                case 1260: case 4551: return "Windows' app control doesn't allow BaseDeck on this PC, because it is new and not widely known yet. There is no safe way around that.";
-                case 225: case 226: return "The virus scanner stopped BaseDeck. Compare this file's SHA-256 with the one on the download page. If they are the same, please report it there.";
+                case 1260: case 4551: return "Windows App Control blocked BaseDeck because this release is new and doesn't have enough reputation yet. Don't turn off App Control to bypass it.";
+                case 225: case 226: return "Your antivirus blocked BaseDeck. Compare this file's SHA-256 hash with the download page; if they match, please report the false positive.";
                 default: return null;
             }
         }

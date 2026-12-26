@@ -183,7 +183,7 @@ internal static class ModelTests
         await Expect(H(0x226D, "B0 03 02 47 03 64 64"), "Battery: 71%");
         await Expect(H(0x2258, "B0 03 03 03 64 64"), "Connection: Connected", "Battery: unknown");
         await Expect(H(0x2270, "b0 00 00 01 00 37 64 09 00 00 01 05 00 08 08 03"), "Battery: 55%", "Spare battery: 100%", "Noise control: Off", "Transparency level: 9 of 10", "Turns off when idle: After 30 minutes", "Mute light: 1 of 10");
-        await Expect(H(0x2244, "b0 00 00 01 00 5f 5c 01 01 02 0a 05 00 08 08 03"), "Battery: 95%", "Spare battery: 92%", "Microphone: Muted", "Noise control: Noise cancelling");
+        await Expect(H(0x2244, "b0 00 00 01 00 5f 5c 01 01 02 0a 05 00 08 08 03"), "Battery: 95%", "Spare battery: 92%", "Microphone: Muted", "Noise control: Noise canceling");
         await Expect(H(0x2290, "b0 00 00 01 00 3f 62 08 01 02 0a 05 00 08 08 03"), "Battery: 63%", "Spare battery: 98%");
         await Expect(SimulatedHeadset.Demo("prowired"), "Connection: Connected", "Volume: 50%", "Output gain: High", "Microphone volume: 10 of 10", "Sidetone: Medium", "Line out: Speakers", "Game/chat dial: Game 100%, chat 91%", "EQ: Flat");
         await Expect(SimulatedHeadset.Demo("nova3wireless"), "Microphone volume: 10 of 15", "Sidetone: 5 of 10", "Volume limiter: On", "Turns off when idle: After 30 minutes");
@@ -576,7 +576,7 @@ internal static class ModelTests
                 var w = r.Window;
                 Check.True(w.PageModel.IsVisible && !w.PageHeadset.IsVisible, "its own page");
                 var text = PageText(w);
-                Check.True(text.Contains(h.Model.Name) && text.Contains(expected) && text.Contains("only reads this headset until an owner has tested it"), $"{name}: {text}");
+                Check.True(text.Contains(h.Model.Name) && text.Contains(expected) && text.Contains("only reads from this headset until an owner tests write commands on real hardware"), $"{name}: {text}");
                 Check.Equal(tray, w.TrayText());
                 Check.True(w.TrayText().Length < 128, "fits the tooltip");
                 Check.Equal(h.Model.Family.Wireless, w.BatteryPill.Visibility == Visibility.Visible, "battery at the top");
@@ -762,7 +762,7 @@ internal static class ModelTests
 
     [Test] static Task OneThatIsInUseIsExplainedAndTriedAgain() => Window(_ => { }, async (r, bus) =>
     {
-        await Check.Eventually(() => r.Window.Notices.IsShown("connection") && Texts(r.Window.Notices).Any(t => t.Contains("Another program")), "explained");
+        await Check.Eventually(() => r.Window.Notices.IsShown("connection") && Texts(r.Window.Notices).Any(t => t.Contains("Another app")), "explained");
         bus.Headsets[0].InUse = false;
         await r.Connected();
     }, InUse());
@@ -791,8 +791,8 @@ internal static class ModelTests
         var a = new BatteryAlert();
         Check.Equal("About 25% left. Plug in the headset's USB-C cable.", a.Check(25, null, true, false, "about 25%", swappable: false));
         Check.Equal(null, a.Check(25, null, true, false, "about 25%", swappable: false));
-        Check.Equal("It is nearly empty. Plug in the headset's USB-C cable.", a.Check(0, null, true, false, "nearly empty", swappable: false));
-        Check.Equal("12% left. The spare in the base station is at 100%: swap it in.", new BatteryAlert().Check(12, 100, true, false));
+        Check.Equal("Battery is nearly empty. Plug in the headset's USB-C cable.", a.Check(0, null, true, false, "nearly empty", swappable: false));
+        Check.Equal("12% left. Your spare battery in the base station is at 100% if you want to swap it.", new BatteryAlert().Check(12, 100, true, false));
     }
 
     [Test] static void TheTrayIconShowsTheBattery()
@@ -944,7 +944,7 @@ internal static class ModelTests
     [Test] static Task WhatIsNotKnownAboutTheVolumeIsSaid() => Window(_ => { }, async (r, _) =>
     {
         await r.Connected();
-        Check.True(PageText(r.Window).Contains("isn't known yet whether Windows' volume control") && !PageText(r.Window).Contains("Windows' own volume control changes"), PageText(r.Window));
+        Check.True(PageText(r.Window).Contains("haven't confirmed yet whether Windows volume controls") && !PageText(r.Window).Contains("Controlled by Windows volume"), PageText(r.Window));
     }, SimulatedHeadset.Demo("omni"));
 
     [Test] static Task ANameThatIsNotUnderstoodStaysOutOfTheLog() => Ui.Run(async () =>

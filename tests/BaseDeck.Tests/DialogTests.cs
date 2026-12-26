@@ -105,7 +105,7 @@ internal static class DialogTests
         asked = Answer(Enter);
         Click(w.RestoreBtn);
         await Task.Delay(300);
-        Check.Equal("Put old settings back", string.Join(",", asked));
+        Check.Equal("Restore original settings", string.Join(",", asked));
         Check.Equal(before, r.Station.Written.Count(x => !StationProtocol.IsQuery(x.Payload[0])), "nothing sent");
     });
 
@@ -252,7 +252,7 @@ internal static class DialogTests
         var found = ShareText.Read("https://www.steelseries.com/deeplink/gg/sonar/config/v1/import?url=" + Convert.ToBase64String("https://community-configs.steelseriescdn.com/v1/abc"u8))!;
         w.ApplyStatus.Text = "Applied";
         var import = w.ImportAsync(found, null);
-        Check.Equal("Getting the preset…", w.ApplyStatus.Text);
+        Check.Equal("Downloading preset…", w.ApplyStatus.Text);
         _answer.SetException(new HttpRequestException("offline"));
         await import;
         Check.True(w.Notices.IsShown("import") && w.ApplyStatus.Text == "Applied", "the error, and what stood there before: " + w.ApplyStatus.Text);
@@ -318,7 +318,7 @@ internal static class DialogTests
                 foreach (var x in Texts(c)) yield return x;
             }
         }
-        foreach (var (tab, some) in new[] { (w.TabHeadset, "Equalizer|Custom EQ (on base station)"), (w.TabMix, "Game and chat"), (w.TabGames, "A sound for each game"), (w.TabMic, "Hear yourself"), (w.TabSettings, "Windows volume") })
+        foreach (var (tab, some) in new[] { (w.TabHeadset, "Equalizer|Custom EQ (on base station)"), (w.TabMix, "Game and chat"), (w.TabGames, "Game profiles"), (w.TabMic, "Hear yourself"), (w.TabSettings, "Windows volume") })
         {
             w.ShowPage(tab);
             await Ui.Idle(200);

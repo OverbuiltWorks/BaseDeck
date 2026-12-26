@@ -8,7 +8,7 @@ Many games look at how many channels the Windows output has and mix for that. Th
 
 What works without a driver:
 
-- **Windows Sonic**, which BaseDeck can switch. Games on XAudio 2.9 then hand over their surround channels if Windows recognises them as games ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/xaudio2/xaudio2-redistributable)), and so do games that use Windows' [spatial sound interface](https://learn.microsoft.com/en-us/windows/win32/coreaudio/spatial-sound).
+- **Windows Sonic**, which BaseDeck can toggle. Games using XAudio 2.9 pass surround channels when Windows recognizes them as games ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/xaudio2/xaudio2-redistributable)), as do games using the Windows [spatial sound interface](https://learn.microsoft.com/en-us/windows/win32/coreaudio/spatial-sound).
 - **The game's own headphone mode**, which knows more positions than eight speakers do.
 
 A driver would add a playback device "BaseDeck Game" with 7.1 channels that games see as real speakers. The same work would allow a separate "Chat" device, and a clean microphone device without a third-party virtual cable.
@@ -16,10 +16,10 @@ A driver would add a playback device "BaseDeck Game" with 7.1 channels that game
 ## Where to start
 
 - [simpleaudiosample](https://github.com/microsoft/Windows-driver-samples/tree/main/audio/simpleaudiosample) from Microsoft's driver samples: a speaker and a microphone, much smaller than [SysVAD](https://github.com/microsoft/Windows-driver-samples/tree/main/audio/sysvad).
-- **Licence:** Microsoft Public License (MS-PL). If the changed source is published it stays under MS-PL; the built driver may be shipped under a compatible licence.
+- **License:** Microsoft Public License (MS-PL). Published modifications stay under MS-PL; compiled drivers can ship under a compatible license.
 - **Missing in the samples:** 7.1 formats, the buffer that hands the sound to another program, clock drift, and sleep and wake-up. The sample's microphone returns a test tone.
 - **The newer framework** is [ACX](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/acx-audio-class-extensions-overview). Drivers of the older kind (PortCls), like the samples above, are still supported.
-- **Testing** needs the driver kit, a spare or virtual PC, and Windows' test mode. A mistake in a driver is a blue screen, not an error message.
+- **Testing** needs the WDK, a spare or virtual PC, and Windows test mode. A bug in a kernel driver causes a blue screen rather than an error message.
 
 ## How it would plug into BaseDeck
 
@@ -32,7 +32,7 @@ game -> "BaseDeck Game" (7.1) -> driver -> shared ring buffer -> BaseDeck: Binau
 | Part | Choice |
 |---|---|
 | Format of the device | 48 kHz, 8 channels, 32-bit float or 24-bit; Windows converts whatever programs play |
-| Channel order | front left, front right, centre, bass, back left, back right, side left, side right (speaker mask 0x63F), the order `BinauralRenderer` expects |
+| Channel order | front left, front right, center, bass, back left, back right, side left, side right (speaker mask 0x63F), the order `BinauralRenderer` expects |
 | Ring buffer | shared memory, one writer (driver) and one reader (app), 40 ms = 1920 frames, write and read positions as 64-bit counters |
 | Waking the app | one event for every 10 ms (480 frames) |
 | Processing | `new BinauralRenderer(room)`, then `Process(input8, output2)` with 480 frames at a time. It allocates nothing and works with any block size |
@@ -40,7 +40,7 @@ game -> "BaseDeck Game" (7.1) -> driver -> shared ring buffer -> BaseDeck: Binau
 | Clocks | the virtual device has no clock of its own. Let the app's reading set its pace, or resample by a few parts per million to keep the ring half full |
 | App not running | the driver goes on taking sound and drops it. Without BaseDeck the device is silent, so the app has to make the headset the default again when it closes |
 
-Delay: `BinauralRenderer` adds 2.4 ms, of which 2 ms are the limiter looking ahead. With one block in the ring and Windows' usual 10 ms at the output the total is about 25 to 35 ms (*estimate*).
+Delay: `BinauralRenderer` adds 2.4 ms, of which 2 ms are the limiter looking ahead. With one block in the ring and the typical 10 ms Windows output buffer, the total is about 25 to 35 ms (*estimate*).
 
 ## Signing in 2026
 
@@ -60,8 +60,8 @@ Windows only loads drivers that Microsoft has signed.
 | Work | 2 to 4 months for a developer who knows drivers, then upkeep with every Windows version (*estimate*) |
 | Installing | administrator rights, which BaseDeck doesn't need today |
 
-Not looked into: licensing a finished driver from a maker of virtual audio devices. That could be cheaper than the work above and is worth asking first.
+One alternative not yet evaluated is licensing an existing virtual audio driver from a commercial vendor, which could cost less than building and certifying one from scratch.
 
 ## Recommendation
 
-Not now. Windows Sonic and the games' own headphone modes cover many games for nothing. A driver makes sense once there is a registered business to hold the certificate and enough users who miss it.
+Defer for now. Windows Sonic and built-in game headphone modes already cover most titles for free. A custom driver only makes sense once there is a dedicated business entity for EV signing and clear user demand.

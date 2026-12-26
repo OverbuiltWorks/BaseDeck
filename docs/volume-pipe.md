@@ -1,6 +1,6 @@
-# Volume pipe, for other volume apps
+# Volume pipe for third-party volume apps
 
-Other volume UIs (tray mixers and the like) can show and set the real headset volume, and show headset status, through a local named pipe, `\\.\pipe\NovaLite.Volume`. It is reachable only by the current Windows user. Messages are flat JSON objects in UTF-8, one per line, of at most 64 KB.
+Other volume utilities (such as tray mixers) can read headset status and control real hardware volume through the local named pipe `\\.\pipe\NovaLite.Volume`. Access is restricted to the current Windows user. Messages are single-line UTF-8 JSON objects up to 64 KB.
 
 BaseDeck keeps the latest message of each type. On connect a client gets the latest `state` line, then the latest `headset` line.
 

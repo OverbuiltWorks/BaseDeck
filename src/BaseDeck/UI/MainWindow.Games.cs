@@ -530,7 +530,7 @@ public partial class MainWindow
         catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
         {
             App.Log(e);
-            Notices.Show("keep", NoticeKind.Error, $"The sound for {g.Name} couldn't be saved: {e.Message}", ("OK", () => Notices.Remove("keep")));
+            Notices.Show("keep", NoticeKind.Error, $"Couldn't save the profile for {g.Name}: {e.Message}", ("OK", () => Notices.Remove("keep")));
             return null;
         }
     }
@@ -556,7 +556,7 @@ public partial class MainWindow
         Notices.Remove("made");
         if (_exiting || _settings.MadeInGame is not { } made || _settings.Games.FirstOrDefault(x => x.Path == made.Path) is not { } g) return;
         void Answered() { _settings.MadeInGame = null; _settings.Save(); Notices.Remove("made"); }
-        Notices.Show("made", NoticeKind.Info, $"The EQ you made while playing {ShortName(g)} isn't on any more. Do you want to keep it for the next time?",
+        Notices.Show("made", NoticeKind.Info, $"The EQ you edited while playing {ShortName(g)} is no longer active. Save it for next time?",
             ($"Keep it for {ShortName(g)}", () =>
             {
                 if (SaveForGame(g, made.Gains) == null) return;
@@ -601,14 +601,14 @@ public partial class MainWindow
         other.Remove("game");
         if (_shownModel is { } model)
         {
-            if (here) bar.Show("game", NoticeKind.Info, $"Profiles change the headset's own settings, and BaseDeck only reads the {model.Name} for now. You can add games, but nothing switches yet.");
+            if (here) bar.Show("game", NoticeKind.Info, $"Game profiles write to the headset, and BaseDeck only reads the {model.Name} for now. You can add games here, but they won't switch automatically yet.");
             else bar.Remove("game");
             return;
         }
         // The game is over or paused, but its sound is still there.
         if (_games.Playing == null && _session?.Eq != null && _gameFailures > 0 && !_gameBusy && _dev != null)
         {
-            bar.Show("game", NoticeKind.Warning, "Your own sound couldn't be put back. BaseDeck keeps trying.", ("Try now", StartSync));
+            bar.Show("game", NoticeKind.Warning, "Couldn't restore your normal sound settings yet. BaseDeck will keep retrying.", ("Try now", StartSync));
             return;
         }
         if (_games.Active is not { } g) { bar.Remove("game"); return; }
@@ -618,23 +618,23 @@ public partial class MainWindow
         void Say(NoticeKind kind, string text, params (string, Action)[] buttons) => bar.Show("game", kind, text, buttons);
         (string, Action) pause = ("Pause", () => PauseGame(true)), keep = ($"Keep this for {name}", KeepForGame);
 
-        if (_dev == null || !_hs.Station) { if (here) Say(NoticeKind.Info, $"{name} is on. Its profile plays as soon as the base station is connected."); else bar.Remove("game"); }
-        else if (_dev.ReadOnlyReason != null) { if (here) Say(NoticeKind.Warning, $"{name} is on, but BaseDeck can't change anything on this base station."); else bar.Remove("game"); }
+        if (_dev == null || !_hs.Station) { if (here) Say(NoticeKind.Info, $"{name} is running. Its profile will apply as soon as the base station connects."); else bar.Remove("game"); }
+        else if (_dev.ReadOnlyReason != null) { if (here) Say(NoticeKind.Warning, $"{name} is running, but BaseDeck can't change anything on this base station."); else bar.Remove("game"); }
         else if (_games.Paused) Say(NoticeKind.Info, $"The profile for {name} is paused until the game closes.", ("Resume", () => PauseGame(false)));
         else if (_session is { Eq: not null, ByHand: true } && !_keptAfterGame)
-            Say(NoticeKind.Info, $"You changed the sound while playing {name}. It stays like this until the game is over; then your own sound comes back.", keep, ("Keep it after the game too", KeepAfterGame));
+            Say(NoticeKind.Info, $"You changed the sound while playing {name}. Your changes stay active until the game closes, then your normal sound will be restored.", keep, ("Keep it after the game too", KeepAfterGame));
         else if (_session is { Eq: not null, ByHand: true })
-            Say(NoticeKind.Info, $"You changed the sound while playing {name}. It stays, also after the game.", keep);
-        else if (HeldByHand) Say(NoticeKind.Info, $"You changed the {(_session!.Noise.ByHand ? _session.Sidetone.ByHand ? "noise control and sidetone" : "noise control" : "sidetone")} while playing {name}. It stays the way you set it.", keep);
+            Say(NoticeKind.Info, $"You changed the sound while playing {name}. It will stay active after the game closes too.", keep);
+        else if (HeldByHand) Say(NoticeKind.Info, $"You changed the {(_session!.Noise.ByHand ? _session.Sidetone.ByHand ? "noise control and sidetone" : "noise control" : "sidetone")} while playing {name}. Your change stays active.", keep);
         else if (g.Preset != null && sound == null)
-            Say(NoticeKind.Warning, $"The preset for {name} is gone, so the EQ stays as it is.", here ? pause : ("Choose another", () => ShowPage(TabGames)));
+            Say(NoticeKind.Warning, $"The preset for {name} is missing, so the EQ wasn't changed.", here ? pause : ("Choose another", () => ShowPage(TabGames)));
         else if (sound != null && _eqPlaying == null && !_gameBusy)
         {
-            if (SoundKnown || _gameFailures > 0) Say(NoticeKind.Warning, $"The profile for {name} couldn't be set.", ("Try again", StartSync));
-            else Say(NoticeKind.Info, $"{name} is on. Its EQ waits until the headset is switched on: the base station can't tell your own EQ yet, so it couldn't be put back.");
+            if (SoundKnown || _gameFailures > 0) Say(NoticeKind.Warning, $"Couldn't apply the profile for {name}.", ("Try again", StartSync));
+            else Say(NoticeKind.Info, $"{name} is running. Its EQ waits until the headset turns on so BaseDeck can read and later restore your normal EQ.");
         }
-        else if (Describe(g, sound) is { Length: > 0 } what) Say(NoticeKind.Info, $"Playing the profile for {name}: {what}. Your own sound comes back when the game is over.", pause);
-        else if (here) Say(NoticeKind.Info, $"{name} is on, but its profile changes nothing yet. Choose something for it below.");
+        else if (Describe(g, sound) is { Length: > 0 } what) Say(NoticeKind.Info, $"Active profile for {name}: {what}. Your normal sound returns when the game closes.", pause);
+        else if (here) Say(NoticeKind.Info, $"{name} is running, but its profile has no changes configured yet. Pick settings for it below.");
         else bar.Remove("game");
     }
 
@@ -642,7 +642,7 @@ public partial class MainWindow
     {
         var parts = new List<string>();
         if (sound is { } s) parts.Add(_session?.ByHand == true ? "your own changes" : s.Name);
-        if (g.Noise is { } n) parts.Add(n switch { NoiseMode.Anc => "noise cancelling", NoiseMode.Transparency => "transparency", _ => "noise control off" });
+        if (g.Noise is { } n) parts.Add(n switch { NoiseMode.Anc => "noise canceling", NoiseMode.Transparency => "transparency", _ => "noise control off" });
         if (g.Sidetone is int t) parts.Add("sidetone " + GamesPage.SidetoneNames[t].ToLowerInvariant());
         if (parts.Count > 0 && !_headsetOn && (g.Noise != null || g.Sidetone != null)) parts[^1] += " (once the headset is on)";
         return string.Join(", ", parts);
@@ -694,11 +694,11 @@ public partial class MainWindow
 
     private void BrowseGame()
     {
-        var ask = new Microsoft.Win32.OpenFileDialog { Title = "Choose the game's program", Filter = "Programs and shortcuts|*.exe;*.lnk;*.url", CheckFileExists = true, DereferenceLinks = false };
+        var ask = new Microsoft.Win32.OpenFileDialog { Title = "Choose game executable or shortcut", Filter = "Programs and shortcuts|*.exe;*.lnk;*.url", CheckFileExists = true, DereferenceLinks = false };
         if (ask.ShowDialog(this) != true) return;
         if (ask.FileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) AddGame(ask.FileName, GameName.OfFile(ask.FileName), GameMatch.FamilyOf(ask.FileName));
         else if (GameShortcut.Follow(ask.FileName, GameShortcut.SteamFolder()) is { } found) AddGame(found.Path, found.Name ?? GameName.OfFile(found.Path), GameMatch.FamilyOf(found.Path));
-        else Notices.Show("games", NoticeKind.Warning, "That shortcut doesn't lead to a program BaseDeck can recognize. Start the game and use \"Add the game I'm playing\".", ("OK", () => Notices.Remove("games")));
+        else Notices.Show("games", NoticeKind.Warning, "That shortcut doesn't point to a program BaseDeck recognizes. Start the game and click \"Add the game I'm playing\" instead.", ("OK", () => Notices.Remove("games")));
     }
 
     internal GameProfile AddGame(string path, string name, string? package = null)
@@ -725,7 +725,7 @@ public partial class MainWindow
         bool focused = PageGames.IsKeyboardFocusWithin;
         _settings.Games.RemoveAt(at);
         GamesChanged(rebuild: true);
-        Notices.Show("games", NoticeKind.Info, $"{g.Name} was removed from the list.", ("OK", () => Notices.Remove("games")), ("Undo", () =>
+        Notices.Show("games", NoticeKind.Info, $"Removed {g.Name} from the list.", ("OK", () => Notices.Remove("games")), ("Undo", () =>
         {
             Notices.Remove("games");
             _settings.Games.Insert(Math.Min(at, _settings.Games.Count), g);

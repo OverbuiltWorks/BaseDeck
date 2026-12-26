@@ -22,8 +22,8 @@
       </Border>
 
       <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,8"
-                 Text="Helps in games with surround sound: you hear where things are around you. If a game has its own headphone or 3D mode, use only that and leave this off."/>
-      <Button x:Name="SettingsBtn" Content="Windows' sound settings…" HorizontalAlignment="Left" Click="OnSettings" ToolTip="Dolby Atmos and DTS are chosen there, if they are installed"/>
+                 Text="Adds virtual surround sound in games that support it. If a game has its own headphone or 3D audio mode, use that instead and leave this off."/>
+      <Button x:Name="SettingsBtn" Content="Windows sound settings…" HorizontalAlignment="Left" Click="OnSettings" ToolTip="Select Dolby Atmos or DTS here if installed"/>
 
       <TextBlock Text="Hear the difference" Style="{StaticResource Section}" Margin="0,16,0,6"/>
       <Grid>
@@ -38,7 +38,7 @@
           <Ellipse x:Name="Steps" Canvas.Left="35" Canvas.Top="1" Width="14" Height="14" Fill="{DynamicResource Accent}"/>
         </Canvas>
         <StackPanel Grid.Column="1">
-          <TextBlock TextWrapping="Wrap" Text="Footsteps walk once around you, clockwise. The 3D version is made by BaseDeck, not by Windows Sonic."/>
+          <TextBlock TextWrapping="Wrap" Text="Plays footsteps circling clockwise around you. The 3D version is rendered by BaseDeck, not Windows Sonic."/>
           <WrapPanel Margin="0,8,0,0">
             <Button x:Name="StereoBtn" Content="Play in stereo" Margin="0,0,8,4" Click="OnPlayStereo"/>
             <Button x:Name="AroundBtn" Content="Play in 3D" Margin="0,0,8,4" Click="OnPlayAround"/>
@@ -48,7 +48,7 @@
         </StackPanel>
       </Grid>
       <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0"
-                 Text="BaseDeck's own 3D sound is only a sample here. For games, Windows would need an extra driver."/>
+                 Text="BaseDeck's 3D renderer is just a preview here. Processing game audio directly would require a separate Windows audio driver."/>
     </StackPanel>
   </Border>
 </UserControl>

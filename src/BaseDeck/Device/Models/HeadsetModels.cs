@@ -190,8 +190,8 @@ internal static class HeadsetModels
         Settings =
         [
             new(0x25, "Volume", [], v => $"{VolumeBridge.RawToPercent(v)}%", NovaProDevice.VolumeSteps),
-            new(0xBD, "Noise control", Range(0, 2), v => new[] { "Off", "Transparency", "Noise cancelling" }[v]),
-            new(0xB8, "Noise cancelling level", Range(1, 3), Of(3)),
+            new(0xBD, "Noise control", Range(0, 2), v => new[] { "Off", "Transparency", "Noise canceling" }[v]),
+            new(0xB8, "Noise canceling level", Range(1, 3), Of(3)),
             new(0xB9, "Transparency level", Range(1, 10), Of(10)),
             new(0x27, "Volume limiter", Switch, OnOff),
             new(0x37, "Microphone volume", Range(1, 10), Of(10)),

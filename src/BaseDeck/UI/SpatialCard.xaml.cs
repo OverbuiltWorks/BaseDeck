@@ -108,14 +108,14 @@ public partial class SpatialCard : UserControl
         _filling = false;
         StateText.Say(_state switch
         {
-            _ when _changing => "Changing it. Sound may stop for a moment.",
-            _ when _endpoint == null => "Windows doesn't list the headset as a sound output. Connect it to change this.",
-            null => "Windows didn't say whether 3D sound is on. You can see and change it in Windows' sound settings.",
-            { Supported: false } => "Windows offers no 3D sound for the headset at the moment. Its sound settings may say more.",
+            _ when _changing => "Applying change. Audio may pause briefly.",
+            _ when _endpoint == null => "Windows doesn't list the headset as an audio output. Connect it to change this setting.",
+            null => "Couldn't read 3D sound status from Windows. You can check or change it in Windows sound settings.",
+            { Supported: false } => "Windows doesn't offer 3D sound for this headset right now. Check Windows sound settings for details.",
             { Chosen: SpatialFormat.Off } => "3D sound is off for the headset.",
-            { } on when on.Active != on.Chosen => $"{SpatialFormat.NameOf(on.Chosen)} is chosen for the headset, but not in use right now.",
+            { } on when on.Active != on.Chosen => $"{SpatialFormat.NameOf(on.Chosen)} is selected for the headset, but isn't active right now.",
             { Chosen: SpatialFormat.WindowsSonic } => "Windows Sonic is on for the headset.",
-            { } other => $"{SpatialFormat.NameOf(other.Chosen)} is on for the headset. BaseDeck leaves it as it is.",
+            { } other => $"{SpatialFormat.NameOf(other.Chosen)} is active for the headset. BaseDeck leaves it unchanged.",
         });
         if (!_walk.IsEnabled) ShowDemoHint();
     }
@@ -137,8 +137,8 @@ public partial class SpatialCard : UserControl
     {
         string old = SpatialFormat.NameOf(chosen);
         (_wanted, _instead) = (wanted, chosen);
-        AskText.Text = wanted == SpatialFormat.Off ? $"Turn {old} off? You can choose it again in Windows' sound settings."
-            : $"Replace {old} with Windows Sonic? You can choose {old} again in Windows' sound settings.";
+        AskText.Text = wanted == SpatialFormat.Off ? $"Turn off {old}? You can turn it back on anytime in Windows sound settings."
+            : $"Replace {old} with Windows Sonic? You can switch back to {old} anytime in Windows sound settings.";
         ReplaceBtn.Content = wanted == SpatialFormat.Off ? "Turn off" : "Replace";
         ReplaceBtn.Visibility = Visibility.Visible;
         KeepBtn.Content = "Keep " + old;
@@ -196,8 +196,8 @@ public partial class SpatialCard : UserControl
             (_wanted, _instead) = (format, _state?.Chosen);
             bool opened = s.Spatial.OpenSettings(id);
             string choice = format == SpatialFormat.Off ? "Off" : "Windows Sonic for Headphones";
-            AskText.Text = $"That didn't work. {change.Why} " + (opened ? $"Windows' sound settings are open now: under Spatial sound, choose {choice}."
-                : $"Open Windows' Settings > System > Sound, choose the headset, and under Spatial sound choose {choice}.");
+            AskText.Text = $"Couldn't apply the change. {change.Why} " + (opened ? $"Windows sound settings are open now; under Spatial sound, choose {choice}."
+                : $"Open Windows Settings > System > Sound, select the headset, and under Spatial sound choose {choice}.");
             ReplaceBtn.Visibility = Visibility.Collapsed;
             KeepBtn.Content = "OK";
             Ask.Visibility = Visibility.Visible;
@@ -211,7 +211,7 @@ public partial class SpatialCard : UserControl
     private void OnSettings(object sender, RoutedEventArgs e)
     {
         if (_services?.Spatial.OpenSettings(_endpoint) != false) return;
-        AskText.Text = "Windows' settings didn't open. Open Settings > System > Sound yourself and choose the headset there.";
+        AskText.Text = "Couldn't open Windows Settings. Open Settings > System > Sound manually and select the headset.";
         _wanted = _instead = null;
         ReplaceBtn.Visibility = Visibility.Collapsed;
         KeepBtn.Content = "OK";
@@ -249,7 +249,7 @@ public partial class SpatialCard : UserControl
         _sounds = sounds;
         if (s.PlaySound?.Invoke(around ? sounds.Around : sounds.Stereo) == false)
         {
-            DemoText.Text = "Windows couldn't play it. Check that a sound output is chosen in Windows.";
+            DemoText.Text = "Windows couldn't play the sample. Make sure an audio output is selected in Windows.";
             return;
         }
         _playing = (around ? "In 3D" : "In stereo") + (s.PlaySound == null ? ", without sound in this demo" : "");
@@ -291,5 +291,5 @@ public partial class SpatialCard : UserControl
     }
 
     private void ShowDemoHint() => DemoText.Text = _endpoint != null && _services?.Audio.IsDefaultOutput(_endpoint) == false
-        ? "Windows is playing through another device. Choose the headset as the output to hear this on it." : "Takes 8 seconds. Both are equally loud.";
+        ? "Windows is playing through another device. Select the headset as your output to hear this sample." : "8-second sample. Both versions are loudness-matched.";
 }

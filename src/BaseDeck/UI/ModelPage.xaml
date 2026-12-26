@@ -30,14 +30,14 @@
       <StackPanel Grid.Column="2">
         <Border Style="{StaticResource Card}">
           <StackPanel>
-            <TextBlock Text="Only read, for now" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
+            <TextBlock Text="Read-only for now" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
             <TextBlock TextWrapping="Wrap"
-                       Text="BaseDeck only reads this headset until an owner has tested it. Nothing on it is changed."/>
+                       Text="BaseDeck only reads from this headset until an owner tests write commands on real hardware. Nothing on it is changed."/>
             <TextBlock TextWrapping="Wrap" Margin="0,8,0,0"
-                       Text="The Mix and Microphone pages work with it, because they only need Windows. Game profiles don't yet, because they change the headset."/>
+                       Text="The Mix and Microphone pages still work since they run through Windows. Game profiles don't apply yet because they write to the headset."/>
             <TextBlock x:Name="VolumeText" TextWrapping="Wrap" Margin="0,8,0,0"/>
             <TextBlock x:Name="GgText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0"
-                       Text="SteelSeries GG is running too. That is fine here, because BaseDeck changes nothing."/>
+                       Text="SteelSeries GG is running too. That's fine in read-only mode since BaseDeck doesn't write to the headset."/>
             <TextBlock x:Name="OthersText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0"/>
           </StackPanel>
         </Border>
@@ -45,9 +45,9 @@
           <StackPanel>
             <TextBlock Text="Is this your headset?" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
             <TextBlock TextWrapping="Wrap"
-                       Text="You can help. Compare what is shown here with the headset, then copy a test report and paste it into a new issue on BaseDeck's GitHub page. It holds the model, its firmware and the headset's answers, but no serial number and nothing about you."/>
+                       Text="Compare what's shown here with your headset, then copy a test report and paste it into a new issue on GitHub. It includes the model, firmware, and device responses, with no serial number or personal info."/>
             <WrapPanel Margin="0,10,0,0">
-              <Button x:Name="ReportBtn" Content="Copy a test report" Margin="0,0,8,4" Click="OnReport"/>
+              <Button x:Name="ReportBtn" Content="Copy test report" Margin="0,0,8,4" Click="OnReport"/>
               <Button x:Name="AgainBtn" Content="Refresh" Margin="0,0,0,4" Click="OnAgain"/>
             </WrapPanel>
             <TextBlock x:Name="AgainNote" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>

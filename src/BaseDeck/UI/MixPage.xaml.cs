@@ -58,11 +58,11 @@ public partial class MixPage : UserControl
 
         string? note = output switch
         {
-            MixOutput.None => "Windows doesn't list the headset as a sound output. Connect the base station, or check in Windows' sound settings that the headset is allowed.",
-            _ when state?.Reachable == false => "Windows' sound service doesn't answer. BaseDeck keeps trying.",
-            MixOutput.NotDefault when apps.Count == 0 => "Windows is playing through another output, so there is nothing to mix. Choose the headset as the output.",
-            MixOutput.NotDefault => "Windows is playing through another output. Only programs that were sent to the headset are listed here.",
-            _ when state != null && apps.Count == 0 => "Nothing is playing yet. Start a game, a call or some music, and it appears here.",
+            MixOutput.None => "Windows doesn't list the headset as an audio output. Connect the base station, or make sure the headset is enabled in Windows sound settings.",
+            _ when state?.Reachable == false => "Windows Audio isn't responding. BaseDeck will keep retrying.",
+            MixOutput.NotDefault when apps.Count == 0 => "Windows is playing through another output, so there's nothing to mix. Switch Windows output to the headset.",
+            MixOutput.NotDefault => "Windows is playing through another output. Only apps explicitly routed to the headset are listed here.",
+            _ when state != null && apps.Count == 0 => "Nothing is playing yet. Start a game, voice call, or music and it will appear here.",
             _ => null,
         };
         OutputNote.Visibility = note == null ? Visibility.Collapsed : Visibility.Visible;
@@ -71,12 +71,12 @@ public partial class MixPage : UserControl
 
         // With another output as Windows' choice, the advice above comes first: chat programs usually follow it.
         var elsewhere = output != MixOutput.Default ? [] : state?.Elsewhere ?? [];
-        ElsewhereText.Text = string.Join("\n", elsewhere.Select(e => $"{e.Name} plays to {e.Output}, where the mix doesn't reach it. Choose the headset as the output in {e.Name}'s own settings."));
+        ElsewhereText.Text = string.Join("\n", elsewhere.Select(e => $"{e.Name} is outputting to {e.Output}, so the mix can't adjust it. Select the headset as the output in {e.Name}'s settings."));
         ElsewhereText.Visibility = elsewhere.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
         var closed = output == MixOutput.None ? [] : state?.Closed ?? [];
-        ClosedText.Text = closed.Count == 0 ? "" : $"Closed while turned down: {string.Join(", ", closed.Take(5))}{(closed.Count > 5 ? $" and {closed.Count - 5} more" : "")}. " +
-            "They get their own volume back the next time they play, if BaseDeck is running then.";
+        ClosedText.Text = closed.Count == 0 ? "" : $"Closed while lowered: {string.Join(", ", closed.Take(5))}{(closed.Count > 5 ? $" and {closed.Count - 5} more" : "")}. " +
+            "Their original volumes will be restored the next time they play while BaseDeck is running.";
         ClosedText.Visibility = closed.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -185,10 +185,10 @@ internal sealed class MixRow : Border
             b.GroupName = "mix " + key;
             b.Checked += (_, _) => { if (!_setting) SideChosen?.Invoke(side); };
         }
-        Off.ToolTip = "The mix doesn't change this program's volume";
+        Off.ToolTip = "Excluded from the game/chat mix";
         Add(sides, 4);
 
-        Level.ToolTip = "This program's own volume, as in Windows' volume mixer";
+        Level.ToolTip = "App volume (synced with Windows Volume Mixer)";
         Level.ValueChanged += (_, e) => { _value.Text = $"{e.NewValue:0}%"; if (!_setting) LevelChosen?.Invoke((float)(Math.Round(e.NewValue) / 100)); };
         Child = g;
     }
@@ -208,10 +208,10 @@ internal sealed class MixRow : Border
         _name.ToolTip = a.File;
         _icon.Source = a.Icon;
         ((UIElement)_letter.Parent).Visibility = a.Icon == null ? Visibility.Visible : Visibility.Collapsed;
-        _detail.Text = a.SetsItsOwn ? "Sets its own volume, so the mix leaves it alone"
+        _detail.Text = a.SetsItsOwn ? "Controls its own volume, so the mix leaves it alone"
             : a.IsMuted ? "Muted in Windows"
-            : a.IsPlaying ? MixPrograms.IsBrowser(a.Key) ? "Playing, all tabs together" : "Playing"
-            : "Quiet right now";
+            : a.IsPlaying ? MixPrograms.IsBrowser(a.Key) ? "Playing (all browser tabs together)" : "Playing"
+            : "Idle";
         _detail.Use(TextBlock.ForegroundProperty, a.SetsItsOwn || a.IsMuted ? "Warn" : a.IsPlaying ? "Good" : "Dim");
         // Windows' level isn't always a whole percent: showing it must not become a change.
         if (!Level.IsMouseCaptureWithin) { Level.Value = a.Percent; _value.Text = $"{a.Percent}%"; }

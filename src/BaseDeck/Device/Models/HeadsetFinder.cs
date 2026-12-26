@@ -38,15 +38,15 @@ internal sealed class HeadsetFinder(IHidBus bus)
         var control = At(f.Interface).Where(d => d.UsagePage == 0xFFC0 && d.ProductId == model.Id).ToList();
         var cmdInfo = control.FirstOrDefault(d => d.OutputLength == f.Length && d.InputLength == f.Length)
             ?? throw new StationUnavailableException(control.Count > 0
-                ? $"This {model.Name} isn't quite like the ones BaseDeck knows, so it isn't asked anything. Please copy a test report and send it in: that helps to fix this."
-                : $"The {f.Plug} is plugged in, but the part of it that BaseDeck reads isn't there. Unplug it, wait a few seconds and plug it back in.");
+                ? $"This {model.Name} doesn't match the layout BaseDeck expects, so nothing was queried. Please copy a test report and open an issue on GitHub to help us fix this."
+                : $"The {f.Plug} is plugged in, but its control interface isn't available. Unplug it, wait a few seconds, and plug it back in.");
         var evInfo = At(f.EventInterface).FirstOrDefault(d => d.UsagePage == 0xFF00 && d.ProductId == model.Id && d.InputLength > 0);
         IHidChannel cmd;
         try { cmd = bus.Open(cmdInfo, readOnly: false); }
         catch (Win32Exception e)
         {
             throw new StationUnavailableException(e.NativeErrorCode is 5 or 32
-                ? $"Another program is keeping the {f.Plug} to itself. Close SteelSeries GG and other headset tools; BaseDeck keeps trying."
+                ? $"Another app has exclusive access to the {f.Plug}. Close SteelSeries GG or other headset tools; BaseDeck will keep retrying."
                 : $"Windows couldn't open the {f.Plug} (error {e.NativeErrorCode}). Unplug it and plug it back in.", e);
         }
         IHidChannel? events = null;

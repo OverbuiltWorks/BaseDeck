@@ -5,20 +5,20 @@
         Background="{DynamicResource Bg}" Foreground="{DynamicResource Fg}" UseLayoutRounding="True" KeyDown="OnKey">
   <Grid Margin="20">
     <StackPanel x:Name="Setup">
-      <TextBlock Text="Which one do you really prefer?" Style="{StaticResource CardTitle}" FontSize="18" TextWrapping="Wrap"/>
+      <TextBlock Text="Which EQ do you prefer?" Style="{StaticResource CardTitle}" FontSize="18" TextWrapping="Wrap"/>
       <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Dim}" Margin="0,6,0,14"
-                 Text="BaseDeck plays the same music with two EQs, matched in loudness and without saying which is which. You choose the better one eight times. It takes about three minutes."/>
+                 Text="BaseDeck plays the same loudness-matched track through two EQs without showing which is which. Pick the better one across 8 rounds (about 3 minutes)."/>
       <TextBlock Text="Compare" Style="{StaticResource Caption}"/>
       <ComboBox x:Name="FirstBox" AutomationProperties.Name="First EQ" DisplayMemberPath="Name" Margin="0,4,0,8"/>
       <TextBlock Text="with" Style="{StaticResource Caption}"/>
       <ComboBox x:Name="SecondBox" AutomationProperties.Name="Second EQ" DisplayMemberPath="Name" Margin="0,4,0,14"/>
       <TextBlock Text="Music" Style="{StaticResource Caption}"/>
       <DockPanel Margin="0,4,0,0">
-        <Button x:Name="FileBtn" DockPanel.Dock="Right" Content="Use your own…" Click="OnFile" Margin="8,0,0,0"/>
+        <Button x:Name="FileBtn" DockPanel.Dock="Right" Content="Choose file…" Click="OnFile" Margin="8,0,0,0"/>
         <TextBlock x:Name="MusicText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
       </DockPanel>
       <TextBlock x:Name="SetupNote" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,14,0,0" AutomationProperties.LiveSetting="Polite"
-                 Text="A song you know well tells you the most. Close other sound first and choose a comfortable volume."/>
+                 Text="A track you know well works best. Pause other audio first and set a comfortable volume."/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
         <Button x:Name="StartBtn" Content="Start" Style="{StaticResource Primary}" IsDefault="True" Click="OnStart" Margin="0,0,8,0" MinWidth="90"/>
         <Button Content="Cancel" IsCancel="True" MinWidth="90"/>
@@ -27,7 +27,7 @@
 
     <StackPanel x:Name="Play" Visibility="Collapsed">
       <TextBlock x:Name="RoundText" Style="{StaticResource CardTitle}" FontSize="18" AutomationProperties.LiveSetting="Polite"/>
-      <TextBlock Text="Switch as often as you like (keys 1 and 2), then choose." Foreground="{DynamicResource Dim}" TextWrapping="Wrap" Margin="0,6,0,14"/>
+      <TextBlock Text="Switch between 1 and 2 as often as you like (keys 1 and 2), then pick the one you prefer." Foreground="{DynamicResource Dim}" TextWrapping="Wrap" Margin="0,6,0,14"/>
       <UniformGrid Columns="2">
         <RadioButton x:Name="Hear1" GroupName="hear" Style="{StaticResource Seg}" Content="Sound 1" FontSize="16" Padding="0,20" Margin="0,0,6,0" Click="OnHear" AutomationProperties.Name="Hear sound 1"/>
         <RadioButton x:Name="Hear2" GroupName="hear" Style="{StaticResource Seg}" Content="Sound 2" FontSize="16" Padding="0,20" Margin="6,0,0,0" Click="OnHear" AutomationProperties.Name="Hear sound 2"/>
@@ -44,7 +44,7 @@
     <StackPanel x:Name="Outcome" Visibility="Collapsed">
       <TextBlock x:Name="ResultTitle" Style="{StaticResource CardTitle}" FontSize="18" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
       <TextBlock x:Name="ResultText" TextWrapping="Wrap" Margin="0,6,0,0"/>
-      <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0" Text="The loudness was matched by calculation, so it can be slightly off."/>
+      <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0" Text="Loudness is matched by calculation, so levels may still differ slightly."/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
         <Button x:Name="AgainBtn" Content="Compare again" Click="OnAgain" Margin="0,0,8,0"/>
         <Button x:Name="UseBtn" Style="{StaticResource Primary}" Click="OnUse" Margin="0,0,8,0"/>

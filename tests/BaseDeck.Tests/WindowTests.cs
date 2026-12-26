@@ -478,7 +478,7 @@ internal static class WindowTests
             r.Window.FillTrayMenu(menu.Items);
             return menu.Items.OfType<System.Windows.Forms.ToolStripMenuItem>().First(i => i.Text == text);
         }
-        Check.True(Item("Noise cancelling").Checked && Item("Transparency").Enabled, "ANC ticked");
+        Check.True(Item("Noise canceling").Checked && Item("Transparency").Enabled, "ANC ticked");
         Item("Transparency").PerformClick();
         await Check.Eventually(() => r.Station!.Noise == 1, "transparency sent");
         Item("Tray && test").PerformClick();
@@ -866,6 +866,6 @@ internal static class WindowTests
         await w.RestoreBackupAsync();
         await Ui.Idle(200);
         Speech.Said -= Heard;
-        Check.True(w.Notices.IsShown("backup") && said.Contains("The headset's old settings are back."), "shown and spoken: " + string.Join(" | ", said));
+        Check.True(w.Notices.IsShown("backup") && said.Contains("Original headset settings restored."), "shown and spoken: " + string.Join(" | ", said));
     });
 }

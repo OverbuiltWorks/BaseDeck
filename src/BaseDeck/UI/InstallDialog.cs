@@ -42,9 +42,9 @@ internal sealed class InstallDialog : Window
         var all = new StackPanel { Width = 440 };
         foreach (var e in new UIElement[]
         {
-            new TextBlock { Text = "For your Windows account. No administrator rights are needed, and your settings and presets are kept.", TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 14) },
-            StartMenu, Desktop, WithWindows, Caption("The volume keys and game profiles work only while BaseDeck runs.", new(26, 2, 0, 0)),
-            Caption("Install in", new(0, 14, 0, 0)), where, Note,
+            new TextBlock { Text = "Installs for your Windows account without administrator rights. Existing settings and presets are kept.", TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 14) },
+            StartMenu, Desktop, WithWindows, Caption("Volume keys and game profiles only work while BaseDeck is running.", new(26, 2, 0, 0)),
+            Caption("Install folder", new(0, 14, 0, 0)), where, Note,
         }) all.Children.Add(e);
         Prompt.Build(this, $"Install {AppEnv.Title} {version}", Ok, No, all);
         WindowStartupLocation = WindowStartupLocation.CenterScreen; // there is no other window yet

@@ -50,7 +50,7 @@ public partial class MainWindow
             else if (_pluggedIn.LeftAlone.Contains(HandsOff.WrongPortOmni)) ShowModelPage(HeadsetModels.Find(0x2290));
             if (advice is { } a) ShowDisconnected(a.Status, a.Advice);
             else ShowDisconnected("Not plugged in", Clock - _absentSince > TimeSpan.FromSeconds(10)
-                ? $"Plug the {(_shownModel!.Family.Wireless ? $"{_shownModel.Family.Plug} of the " : "")}{_shownModel.Name} into this PC. BaseDeck connects by itself." : null, NoticeKind.Info);
+                ? $"Plug the {(_shownModel!.Family.Wireless ? $"{_shownModel.Family.Plug} for the " : "")}{_shownModel.Name} into this PC and BaseDeck will connect automatically." : null, NoticeKind.Info);
             return true;
         }
 
@@ -111,8 +111,8 @@ public partial class MainWindow
             ShowModel();
             if (h.Answered) return ok;
             Notices.Show("connection", NoticeKind.Warning, h.Odd != null
-                ? $"This {h.Model.Name} answers differently from the ones BaseDeck knows, so its values aren't shown. Please copy a test report and send it in: that helps to fix this."
-                : $"The {h.Model.Family.Plug} is plugged in but isn't answering. Unplug it, wait a few seconds and plug it back in.");
+                ? $"This {h.Model.Name} responds differently than BaseDeck expects, so its values aren't shown. Please copy a test report and open an issue on GitHub to help us fix this."
+                : $"The {h.Model.Family.Plug} is plugged in, but it isn't responding. Unplug it, wait a few seconds, and plug it back in.");
         }
         catch (Exception e) { LogUnlessGone(e); }
         return ok;
@@ -254,9 +254,9 @@ public partial class MainWindow
             // One that can't be opened can still tell what it looks like, which may be the reason.
             using var closed = _model == null ? new ReadOnlyHeadset(shown, null, null) : null;
             var text = (_model ?? closed!).Report(Install.SetupCommands.Version, _ggRunning, _pluggedIn.Models.Where(m => m.Id != shown.Id).Select(m => $"{m.Name} ({m.Id:X4})"), parts);
-            PageModel.Say(_services.Copy(text) ? "Copied. Paste it into the issue with Ctrl+V." : "The clipboard is in use by another program. Try again in a moment.");
+            PageModel.Say(_services.Copy(text) ? "Copied. Paste it into the GitHub issue with Ctrl+V." : "The clipboard is busy. Try again in a moment.");
         }
-        catch (Exception e) { App.Log(e); PageModel.Say("The report couldn't be made. Try again in a moment."); }
+        catch (Exception e) { App.Log(e); PageModel.Say("Couldn't generate the test report. Try again in a moment."); }
     }
 
     /// <summary>The Nova Pro Wireless comes first; say so when that leaves out another headset, until the user has read it.</summary>
@@ -269,8 +269,8 @@ public partial class MainWindow
             if (_exiting || _dev != dev) return;
             var others = _pluggedIn.Models.Where(m => !_settings.ModelNoticeSeen.Contains($"also {m.Id:X4}")).ToList();
             if (others.Count == 0) { Notices.Remove("others"); return; }
-            Notices.Show("others", NoticeKind.Info, $"Also plugged in: {string.Join(", ", others.Select(m => m.Name).Distinct())}. BaseDeck works with one headset at a time and has chosen the Arctis Nova Pro Wireless. " +
-                "To see the other one, unplug the base station.", ("Got it", () =>
+            Notices.Show("others", NoticeKind.Info, $"Also plugged in: {string.Join(", ", others.Select(m => m.Name).Distinct())}. BaseDeck connects to one headset at a time and picked the Arctis Nova Pro Wireless. " +
+                "Unplug its base station to view the other headset.", ("Got it", () =>
                 {
                     _settings.ModelNoticeSeen.AddRange(others.Select(m => $"also {m.Id:X4}"));
                     _settings.Save();

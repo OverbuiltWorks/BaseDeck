@@ -16,8 +16,8 @@
 
       <Grid Style="{StaticResource Row}">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
-        <TextBlock Text="Turn the screen off when I'm away" Style="{StaticResource Label}"/>
-        <ComboBox x:Name="Away" Grid.Column="1" Margin="0,0,4,0" AutomationProperties.Name="Turn the screen off when I'm away" SelectionChanged="OnAway"/>
+        <TextBlock Text="Turn screen off when away" Style="{StaticResource Label}"/>
+        <ComboBox x:Name="Away" Grid.Column="1" Margin="0,0,4,0" AutomationProperties.Name="Turn screen off when away" SelectionChanged="OnAway"/>
       </Grid>
       <TextBlock x:Name="AwayNote" Style="{StaticResource Note}" AutomationProperties.LiveSetting="Polite" Margin="0,-2,0,12"/>
       <Grid Style="{StaticResource Row}">
@@ -32,7 +32,7 @@
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
         <TextBlock Text="Dim the screen when idle" Style="{StaticResource Label}"/>
         <ComboBox x:Name="Dim" Grid.Column="1" Margin="0,0,4,0" AutomationProperties.Name="Dim the screen when idle" SelectionChanged="OnDim"
-                  ToolTip="The base station does this by itself, also without BaseDeck. Dimmed, the screen still glows."/>
+                  ToolTip="Handled by the base station itself, even when BaseDeck isn't running. Dimmed still leaves the screen slightly lit."/>
       </Grid>
       <Grid Style="{StaticResource Row}">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
@@ -45,15 +45,15 @@
 
       <Border Height="1" Background="{DynamicResource Line}" Margin="0,4,0,12"/>
       <CheckBox x:Name="Bluetooth" Checked="OnBluetooth" Unchecked="OnBluetooth" Margin="0,0,0,10">
-        <TextBlock Text="Turn Bluetooth on together with the headset" TextWrapping="Wrap"/>
+        <TextBlock Text="Turn on Bluetooth with the headset" TextWrapping="Wrap"/>
       </CheckBox>
       <Grid Style="{StaticResource Row}">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
-        <TextBlock Text="Game sound during a phone call" Style="{StaticResource Label}"/>
+        <TextBlock Text="Game audio during phone calls" Style="{StaticResource Label}"/>
         <UniformGrid Columns="3" Grid.Column="1" VerticalAlignment="Center">
-          <RadioButton x:Name="CallNothing" AutomationProperties.Name="Game sound during a phone call: as it is" Content="As it is" Style="{StaticResource Seg}" GroupName="call" Checked="OnChoice"/>
-          <RadioButton x:Name="CallQuieter" AutomationProperties.Name="Game sound during a phone call: quieter" Content="Quieter" Style="{StaticResource Seg}" GroupName="call" Checked="OnChoice"/>
-          <RadioButton x:Name="CallMute" AutomationProperties.Name="Game sound during a phone call: muted" Content="Muted" Style="{StaticResource Seg}" GroupName="call" Checked="OnChoice"/>
+          <RadioButton x:Name="CallNothing" AutomationProperties.Name="Game audio during phone calls: unchanged" Content="Unchanged" Style="{StaticResource Seg}" GroupName="call" Checked="OnChoice"/>
+          <RadioButton x:Name="CallQuieter" AutomationProperties.Name="Game audio during phone calls: quieter" Content="Quieter" Style="{StaticResource Seg}" GroupName="call" Checked="OnChoice"/>
+          <RadioButton x:Name="CallMute" AutomationProperties.Name="Game audio during phone calls: muted" Content="Muted" Style="{StaticResource Seg}" GroupName="call" Checked="OnChoice"/>
         </UniformGrid>
       </Grid>
       <Grid Style="{StaticResource Row}">
@@ -61,7 +61,7 @@
         <TextBlock Text="Wireless mode" Style="{StaticResource Label}"/>
         <UniformGrid Columns="2" Grid.Column="1" VerticalAlignment="Center">
           <RadioButton x:Name="WirelessSpeed" AutomationProperties.Name="Wireless mode: speed" Content="Speed" Style="{StaticResource Seg}" GroupName="wireless" Checked="OnWireless"/>
-          <RadioButton x:Name="WirelessRange" AutomationProperties.Name="Wireless mode: range" Content="Range" ToolTip="Reaches further. The sound may arrive a little later." Style="{StaticResource Seg}" GroupName="wireless" Checked="OnWireless"/>
+          <RadioButton x:Name="WirelessRange" AutomationProperties.Name="Wireless mode: range" Content="Range" ToolTip="Extends wireless range with slightly higher latency." Style="{StaticResource Seg}" GroupName="wireless" Checked="OnWireless"/>
         </UniformGrid>
       </Grid>
       <Border x:Name="WirelessAsk" Background="{DynamicResource PanelHi}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="6" Padding="12,9" Margin="0,0,4,10" Visibility="Collapsed">
@@ -73,15 +73,15 @@
           <TextBlock x:Name="WirelessText" AutomationProperties.LiveSetting="Assertive" TextWrapping="Wrap" VerticalAlignment="Center"/>
         </DockPanel>
       </Border>
-      <TextBlock x:Name="HeadsetNote" Text="Switch the headset on to see and change these three." Style="{StaticResource Note}" Margin="0,-2,0,12"/>
+      <TextBlock x:Name="HeadsetNote" Text="Turn the headset on to view and change these settings." Style="{StaticResource Note}" Margin="0,-2,0,12"/>
 
       <Border Height="1" Background="{DynamicResource Line}" Margin="0,4,0,12"/>
       <Grid Style="{StaticResource Row}">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
         <TextBlock Text="Line out plays" Style="{StaticResource Label}"/>
         <UniformGrid Columns="2" Grid.Column="1" VerticalAlignment="Center">
-          <RadioButton x:Name="LineSpeakers" AutomationProperties.Name="Line out: speakers" Content="Speakers" ToolTip="For speakers on the desk" Style="{StaticResource Seg}" GroupName="line" Checked="OnChoice"/>
-          <RadioButton x:Name="LineStream" AutomationProperties.Name="Line out: stream mix" Content="Stream mix" ToolTip="For a second PC that streams: game sound, line in and microphone" Style="{StaticResource Seg}" GroupName="line" Checked="OnChoice"/>
+          <RadioButton x:Name="LineSpeakers" AutomationProperties.Name="Line out: speakers" Content="Speakers" ToolTip="Output to desktop speakers" Style="{StaticResource Seg}" GroupName="line" Checked="OnChoice"/>
+          <RadioButton x:Name="LineStream" AutomationProperties.Name="Line out: stream mix" Content="Stream mix" ToolTip="Mix game audio, line-in, and mic for a streaming PC" Style="{StaticResource Seg}" GroupName="line" Checked="OnChoice"/>
         </UniformGrid>
       </Grid>
       <StackPanel x:Name="MixPanel" Margin="0,0,0,4" Visibility="Collapsed">
@@ -111,7 +111,7 @@
         </Grid>
       </StackPanel>
       <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0"
-                 Text="The base station's own menu also has &quot;Power Saving&quot;. It turns the base station off together with the PC, but then the spare battery doesn't charge."/>
+                 Text="The base station's built-in menu also has a &quot;Power Saving&quot; mode that turns it off with your PC, but stops the spare battery from charging."/>
     </StackPanel>
   </Border>
 </UserControl>

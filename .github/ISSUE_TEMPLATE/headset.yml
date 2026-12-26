@@ -1,11 +1,11 @@
-name: I own a headset and tested it
-description: Tell others whether BaseDeck works with your headset and firmware
+name: Headset hardware test report
+description: Let others know how BaseDeck works on your headset and firmware
 labels: [headset]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you. BaseDeck checks the base station's answers and changes nothing if they look unfamiliar, so trying it is safe.
+        Thanks for testing. BaseDeck validates responses from the base station and stays read-only if anything looks unfamiliar, so trying it is safe.
   - type: input
     id: headset
     attributes:
@@ -16,29 +16,29 @@ body:
   - type: input
     id: firmware
     attributes:
-      label: Firmware of the base station
-      description: On the base station's display, or in SteelSeries GG.
+      label: Base station firmware
+      description: Shown on the base station display or in SteelSeries GG.
   - type: checkboxes
     id: works
     attributes:
-      label: What did you try, and did it work?
+      label: What did you test, and did it work?
       options:
-        - label: BaseDeck finds the headset
-        - label: The equalizer changes the sound
-        - label: The volume keys change the headset's volume
-        - label: Noise cancelling and transparency
+        - label: BaseDeck detects the headset
+        - label: Equalizer changes the sound
+        - label: Volume keys control headset volume
+        - label: Noise canceling and transparency
         - label: Sidetone and microphone volume
-        - label: The battery is shown correctly
-        - label: Putting the headset's old settings back
+        - label: Battery level displays accurately
+        - label: Restoring the headset's original settings
   - type: textarea
     id: not
     attributes:
-      label: What did not work?
+      label: What didn't work?
   - type: textarea
     id: report
     attributes:
-      label: Report
+      label: Diagnostic probe output
       description: |
-        Optional, and the most useful part if something didn't work. If BaseDeck is installed, press Windows+R and enter: cmd /c cd /d "%LOCALAPPDATA%\Programs\BaseDeck" && BaseDeck.exe --probe "%TEMP%\report.txt" && notepad "%TEMP%\report.txt"
-        It only asks the base station questions and changes nothing. Look through it before you paste it.
+        Optional, and very helpful if something failed. If BaseDeck is installed, press Windows+R and run: cmd /c cd /d "%LOCALAPPDATA%\Programs\BaseDeck" && BaseDeck.exe --probe "%TEMP%\report.txt" && notepad "%TEMP%\report.txt"
+        This sends read-only queries only. Review the output before pasting.
       render: text

@@ -18,7 +18,7 @@ internal sealed class ImportDialog : Window
     public PastedPreset? Result { get; private set; }
     public string PresetName => NameBox.Text.Trim();
 
-    internal readonly Button More = new() { Content = "Find more presets", Margin = new(8, 0, 0, 0), ToolTip = "Opens SteelSeries' page about sharing Sonar presets, with the places where people post them" };
+    internal readonly Button More = new() { Content = "Find more presets", Margin = new(8, 0, 0, 0), ToolTip = "Opens SteelSeries' guide on sharing Sonar presets and where people post them" };
     private const string MoreAt = "https://support.steelseries.com/hc/en-us/articles/31606664478477-How-To-Share-Sonar-Presets";
 
     /// <param name="openLink">Opens a web page.</param>
@@ -36,7 +36,7 @@ internal sealed class ImportDialog : Window
         System.Windows.Automation.AutomationProperties.SetName(NameBox, "Name");
         System.Windows.Automation.AutomationProperties.SetLiveSetting(_found, System.Windows.Automation.AutomationLiveSetting.Polite);
 
-        var open = new Button { Content = "Open a file…" };
+        var open = new Button { Content = "Open file…" };
         var cancel = new Button { Content = "Cancel", IsCancel = true, MinWidth = 84 };
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         right.Children.Add(Ok); right.Children.Add(cancel);
@@ -48,7 +48,7 @@ internal sealed class ImportDialog : Window
         _namePart.Children.Add(new TextBlock { Text = "Name", Style = (Style)FindResource("Caption") });
         _namePart.Children.Add(NameBox);
         var panel = new StackPanel { Margin = new(18) };
-        panel.Children.Add(new TextBlock { Text = "Paste a preset someone shared, a Sonar share link, or an EQ from AutoEq or Equalizer APO.", TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = "Paste a shared preset, a Sonar link, or an AutoEq / Equalizer APO curve.", TextWrapping = TextWrapping.Wrap });
         foreach (UIElement e in new UIElement[] { Box, _found, _namePart, buttons }) panel.Children.Add(e);
         Content = panel;
 
@@ -63,8 +63,8 @@ internal sealed class ImportDialog : Window
     private void Look()
     {
         Result = ShareText.Read(Box.Text);
-        _found.Say(Result != null ? "Found: " + Result.What + (Result.Name != null ? $" \"{Result.Name}\"" : "") + (Result.Skipped.Count > 0 ? $" (without {string.Join(", ", Result.Skipped.Distinct())}, which BaseDeck doesn't know)" : "")
-            : Box.Text.Trim().Length > 0 ? "No preset found in this text." : "");
+        _found.Say(Result != null ? "Found: " + Result.What + (Result.Name != null ? $" \"{Result.Name}\"" : "") + (Result.Skipped.Count > 0 ? $" (skipping unsupported filters: {string.Join(", ", Result.Skipped.Distinct())})" : "")
+            : Box.Text.Trim().Length > 0 ? "No recognized preset found in this text." : "");
         _found.Use(TextBlock.ForegroundProperty, Result != null ? "Good" : "Warn");
         // A Sonar link brings its own name.
         _namePart.Visibility = Result is { Link: null } ? Visibility.Visible : Visibility.Collapsed;
@@ -79,11 +79,11 @@ internal sealed class ImportDialog : Window
         if (pick.ShowDialog(this) != true) return;
         try
         {
-            if (new FileInfo(pick.FileName).Length > 100_000) { Box.Text = ""; _found.Say("That file is too big to be a preset."); return; }
+            if (new FileInfo(pick.FileName).Length > 100_000) { Box.Text = ""; _found.Say("That file is too large to be a preset."); return; }
             Box.Text = File.ReadAllText(pick.FileName);
             if (Result is { Link: null, Name: null }) NameBox.Text = Path.GetFileNameWithoutExtension(pick.FileName);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); Box.Text = ""; _found.Say("The file couldn't be read: " + e.Message); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); Box.Text = ""; _found.Say("Couldn't read the file: " + e.Message); }
     }
 
     public static bool CopyText(string text)

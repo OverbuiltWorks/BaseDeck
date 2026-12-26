@@ -412,7 +412,7 @@ internal static class VoiceTests
         r.Window.ShowPage(r.Window.TabMic);
         p.OnRecord(p, new());
         await Check.Eventually(() => r.Voice.OpenMicrophones == 1 && p.LevelBefore.Value > -40, "records");
-        Check.True(p.StateText.Text.Contains("for the recording only"), p.StateText.Text);
+        Check.True(p.StateText.Text.Contains("only open while recording"), p.StateText.Text);
         r.Window.ShowPage(r.Window.TabHeadset);
         await Check.Eventually(() => r.Voice.OpenMicrophones == 0, "closed when the page is left");
         r.Window.ShowPage(r.Window.TabMic);
@@ -422,7 +422,7 @@ internal static class VoiceTests
         p.OnRecord(p, new());
         await Check.Eventually(() => p.AfterBtn.IsEnabled, "enough");
         p.OnPlayAfter(p, new());
-        await Check.Eventually(() => p.TestText.Text == "This is what others hear.", "plays");
+        await Check.Eventually(() => p.TestText.Text == "Playing what others hear.", "plays");
         p.OnPlayAfter(p, new());
         await Check.Eventually(() => p.TestText.Text.StartsWith("Compare"), "stopped");
     });
@@ -436,13 +436,13 @@ internal static class VoiceTests
         await Check.Eventually(() => p.StateText.Text == "On, but the headset is off.", "off: " + p.StateText.Text);
         r.Voice.Hears = _ => 0;
         p.OnRecord(p, new());
-        await Check.Eventually(() => p.TestText.Text == "Nothing can be heard: the headset is off.", "told while recording");
+        await Check.Eventually(() => p.TestText.Text == "No audio coming through: the headset is off.", "told while recording");
         await Check.Eventually(() => p.TestBar.Value > 0.1, "records");
         p.OnRecord(p, new());
         await Check.Eventually(() => p.TestText.Text == "The recording is silent: the headset is off.", "told afterwards: " + p.TestText.Text);
         r.Station!.HeadsetOn = true;
         r.Station.Push(0xB7, 6, 8, 8);
-        await Check.Eventually(() => p.StateText.Text == "On. Other programs can hear you.", "heard again: " + p.StateText.Text);
+        await Check.Eventually(() => p.StateText.Text == "On. Other apps can hear you.", "heard again: " + p.StateText.Text);
         Check.True(p.TestText.Text.StartsWith("The recording is silent. Check"), p.TestText.Text);
         r.Station.MicMuted = true;
         r.Station.Push(0xBB, 1);
@@ -513,8 +513,8 @@ internal static class VoiceTests
 
     [Test] static Task AVoiceLeftOnThatCannotStartIsToldFromTheTrayOnce() => WindowTests.Run("""{"Voice":{"On":true,"Used":true}}""", r => r.Voice.Refuse = id => id == Mic ? SoundProblem.Blocked : null, async r =>
     {
-        await Check.Eventually(() => r.Window.VoiceAlarm?.StartsWith("Windows blocks") == true, "told although it never worked in this session");
-        WindowTests.Press(r.Window, "Switch it off");
+        await Check.Eventually(() => r.Window.VoiceAlarm?.StartsWith("Windows is blocking") == true, "told although it never worked in this session");
+        WindowTests.Press(r.Window, "Turn off");
         await Check.Eventually(() => !r.Window.Notices.IsShown("voice") && r.Window.VoiceEngine!.State == VoiceState.Off, "and the message can be ended where it is shown");
     });
 
@@ -549,7 +549,7 @@ internal static class VoiceTests
             await r.Start();
             var p = r.Window.PageMic;
             r.Window.ShowPage(r.Window.TabMic);
-            await Check.Eventually(() => p.CableText.Text.StartsWith("Windows' sound service"), p.CableText.Text);
+            await Check.Eventually(() => p.CableText.Text.StartsWith("Windows Audio"), p.CableText.Text);
             Check.True(p.GetCableBtn.Visibility == Visibility.Collapsed, "nobody is sent to install one");
             r.Voice.ServiceDown = false;
             r.Audio.RaiseDevicesChanged();

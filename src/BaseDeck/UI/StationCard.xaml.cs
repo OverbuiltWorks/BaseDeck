@@ -126,7 +126,7 @@ public partial class StationCard : UserControl
         ShowWireless(_wireless); // until it is so
         if (wanted == _wireless) { StopAsking(); return; }
         _wirelessWanted = wanted;
-        WirelessText.Text = $"Switch to {(wanted == 1 ? "range" : "speed")}? The sound may drop out for a moment.";
+        WirelessText.Text = $"Switch to {(wanted == 1 ? "Range" : "Speed")} mode? Audio may drop out briefly.";
         WirelessAsk.Visibility = Visibility.Visible;
         WirelessText.SayAgain();
         WirelessYes.Focus();

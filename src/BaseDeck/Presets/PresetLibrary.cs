@@ -55,10 +55,10 @@ public sealed partial class PresetLibrary
         if (root["gains"] is JsonArray { Count: Eq.HardwareEq.BandCount } arr)
         {
             var gains = arr.Select(x => x!.GetValue<double>()).ToArray();
-            if (!gains.All(double.IsFinite)) throw new FormatException("The band levels aren't numbers.");
+            if (!gains.All(double.IsFinite)) throw new FormatException("Band levels must be valid numbers.");
             return new EqPreset { Name = name, Category = "My presets", Source = PresetSource.Mine, Gains = gains, FilePath = file };
         }
-        if (root["sonar"] is not { } sonar) throw new FormatException("Neither ten band levels nor an imported curve.");
+        if (root["sonar"] is not { } sonar) throw new FormatException("File must contain either 10 band levels or an imported curve.");
         return new EqPreset { Name = name, Category = "My presets", Source = PresetSource.Mine, Parametric = EqPreset.ParseSonar(sonar), FilePath = file };
     });
 
@@ -67,7 +67,7 @@ public sealed partial class PresetLibrary
     {
         try { return parse(); }
         catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException or NullReferenceException or OverflowException)
-        { throw new FormatException("The file isn't a preset, or it is damaged.", e); }
+        { throw new FormatException("This file isn't a valid preset, or it's damaged.", e); }
     }
 
     /// <summary>A name out of a file or a link, as one line. The limit is looser than the one for new names: a number may have been added to make it different.</summary>
@@ -150,9 +150,9 @@ public sealed partial class PresetLibrary
         b64 = b64.Replace(' ', '+').Replace('-', '+').Replace('_', '/').TrimEnd('=');
         b64 = b64.PadRight(b64.Length + (4 - b64.Length % 4) % 4, '=');
         var bytes = new byte[b64.Length];
-        if (!Convert.TryFromBase64String(b64, bytes, out int n)) throw new FormatException("The link is incomplete. Copy it again and paste all of it.");
+        if (!Convert.TryFromBase64String(b64, bytes, out int n)) throw new FormatException("The link is incomplete. Copy the full link and try again.");
         if (!Uri.TryCreate(System.Text.Encoding.UTF8.GetString(bytes, 0, n), UriKind.Absolute, out var target) || !IsSteelSeries(target))
-            throw new FormatException("The link doesn't point to SteelSeries' preset server, so it wasn't opened.");
+            throw new FormatException("This link doesn't point to SteelSeries' preset server, so BaseDeck didn't open it.");
         return target;
     }
 
@@ -170,25 +170,25 @@ public sealed partial class PresetLibrary
                 if ((int)r.StatusCode is >= 300 and < 400 && r.Headers.Location is { } to)
                 {
                     address = new Uri(address, to);
-                    if (!IsSteelSeries(address)) throw new FormatException("The link leads away from SteelSeries' preset server, so it wasn't opened.");
+                    if (!IsSteelSeries(address)) throw new FormatException("This link redirects away from SteelSeries' preset server, so BaseDeck didn't open it.");
                     continue;
                 }
                 if (r.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Gone)
                     throw new FormatException("This preset is no longer shared, or the link is incomplete.");
-                if (!r.IsSuccessStatusCode) throw new FormatException($"SteelSeries' preset server answered with an error ({(int)r.StatusCode}). Try again later.");
+                if (!r.IsSuccessStatusCode) throw new FormatException($"SteelSeries' preset server returned an error ({(int)r.StatusCode}). Try again later.");
                 return await r.Content.ReadAsStringAsync(ct);
             }
-            throw new FormatException("The link doesn't lead anywhere.");
+            throw new FormatException("Too many redirects while fetching the link.");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
-        { throw new FormatException("SteelSeries' preset server can't be reached. Check the internet connection and try again.", e); }
+        { throw new FormatException("SteelSeries' preset server can't be reached. Check your internet connection and try again.", e); }
     }
 
     /// <summary>Save what a share link delivered as one of the user's presets.</summary>
     internal static EqPreset ImportSonar(string json, string? wanted = null) => Readable(() =>
     {
-        var payload = JsonNode.Parse(json) as JsonObject ?? throw new FormatException("What the link points to isn't a Sonar EQ preset.");
+        var payload = JsonNode.Parse(json) as JsonObject ?? throw new FormatException("This link didn't return a Sonar EQ preset.");
         var outer = payload["data"] as JsonObject;
         JsonNode data = outer?["data"] ?? outer ?? payload;
         string name = wanted ?? Text((payload["metadata"] as JsonObject)?["name"]) ?? Text(outer?["name"]) ?? Text(payload["name"]) ?? "Imported preset";

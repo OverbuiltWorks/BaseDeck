@@ -46,19 +46,19 @@ internal sealed class WindowsSpatialSound(Func<ISpatialConfigurationStatics>? st
             App.Log($"3D sound: Windows answered {status} to {format}.");
             return new(false, status switch
             {
-                1 => "Windows doesn't let other apps change this on your PC.",
-                2 => "Windows says the license for it has run out.",
-                3 => "Windows says it isn't set up for this headset.",
-                4 => "Windows says the headset doesn't support it.",
-                Unanswered => "Windows didn't answer.",
-                NotKept => "Windows didn't keep the change.",
-                _ => "Windows didn't say why.",
+                1 => "Windows doesn't let other apps change this setting on your PC.",
+                2 => "Windows says the license for this format has expired.",
+                3 => "Windows says this format isn't set up for this headset.",
+                4 => "Windows says this headset doesn't support it.",
+                Unanswered => "Windows didn't respond.",
+                NotKept => "Windows didn't apply the change.",
+                _ => "Windows didn't provide a reason.",
             });
         }
         catch (Exception e) when (e is COMException or UnauthorizedAccessException or InvalidCastException or NotSupportedException or TypeLoadException or DllNotFoundException or EntryPointNotFoundException)
         {
             App.Log(e);
-            return new(false, e.HResult == AccessDenied ? "Windows doesn't let other apps change this on your PC." : "Windows reported an error.");
+            return new(false, e.HResult == AccessDenied ? "Windows doesn't let other apps change this setting on your PC." : "Windows reported an error.");
         }
     }
 

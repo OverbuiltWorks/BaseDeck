@@ -479,18 +479,18 @@ internal static class SpatialTests
         }
         try
         {
-            const string locked = "Windows doesn't let other apps change this on your PC.";
+            const string locked = "Windows doesn't let other apps change this setting on your PC.";
             Check.Equal(locked, await Why(new() { Result = 1 }));
-            Check.Equal("Windows says the license for it has run out.", await Why(new() { Result = 2 }));
+            Check.Equal("Windows says the license for this format has expired.", await Why(new() { Result = 2 }));
             Check.Equal(locked, await Why(new() { Answer = denied }));
             Check.Equal(locked, await Why(new() { State = 3, Error = denied }));
-            Check.Equal("Windows says it isn't set up for this headset.", await Why(new() { Result = 3 }));
-            Check.Equal("Windows says the headset doesn't support it.", await Why(new() { Result = 4 }));
-            Check.Equal("Windows didn't say why.", await Why(new() { Result = 5 }));
-            Check.Equal("Windows didn't keep the change.", await Why(new() { Keeps = false }));
+            Check.Equal("Windows says this format isn't set up for this headset.", await Why(new() { Result = 3 }));
+            Check.Equal("Windows says this headset doesn't support it.", await Why(new() { Result = 4 }));
+            Check.Equal("Windows didn't provide a reason.", await Why(new() { Result = 5 }));
+            Check.Equal("Windows didn't apply the change.", await Why(new() { Keeps = false }));
             Check.Equal("Windows reported an error.", await Why(new() { Answer = unchecked((int)0x80004005) }));
             var slow = new FakeWindows { State = 0 };
-            Check.Equal("Windows didn't answer.", await Why(slow));
+            Check.Equal("Windows didn't respond.", await Why(slow));
             Check.True(slow.Cancelled, "called off");
         }
         finally { System.IO.File.Delete(ErrorLog.FilePath); } // these are logged, and other tests want an empty log
@@ -554,7 +554,7 @@ internal static class SpatialTests
         Check.True(r.Card.SonicBtn.IsChecked == true, "marked");
         r.Windows.State = new(true, SpatialFormat.WindowsSonic, SpatialFormat.Off);
         r.Audio.RaiseDevicesChanged();
-        await r.Says("not in use right now");
+        await r.Says("isn't active right now");
         r.Window.ShowPage(r.Window.TabHeadset);
         await Ui.Idle();
         int reads = r.Windows.Reads;
@@ -566,7 +566,7 @@ internal static class SpatialTests
 
     [Test] static Task DolbyIsNamedAndNeverReplacedWithoutAsking() => Run(r => r.Windows.State = new(true, "{1459AC38-3875-49BF-BB59-0FE80F4D395D}", "{1459AC38-3875-49BF-BB59-0FE80F4D395D}"), async r =>
     {
-        await r.Says("Dolby Atmos for Headphones is on");
+        await r.Says("Dolby Atmos for Headphones is active");
         Check.True(r.Card.OffBtn.IsChecked == false && r.Card.SonicBtn.IsChecked == false, "neither is marked");
         r.Card.SonicBtn.IsChecked = true;
         Check.True(r.Card.Ask.IsVisible && r.Card.AskText.Text.StartsWith("Replace Dolby Atmos for Headphones with Windows Sonic?"), r.Card.AskText.Text);
@@ -595,7 +595,7 @@ internal static class SpatialTests
         // The question is about Dolby. When that is no longer what is on, an old "Replace" must not hit something else.
         r.Windows.State = new(true, Dts, Dts);
         r.Audio.RaiseDevicesChanged();
-        await r.Says("DTS Headphone:X is on");
+        await r.Says("DTS Headphone:X is active");
         Check.True(!r.Card.Ask.IsVisible, "the old question is gone");
         r.Card.SonicBtn.IsChecked = true;
         await Check.Eventually(() => r.Card.Ask.IsVisible, "asked about DTS");
@@ -612,7 +612,7 @@ internal static class SpatialTests
     {
         await r.Says("3D sound is off");
         r.Card.SonicBtn.IsChecked = true;
-        await r.Says("Changing it");
+        await r.Says("Applying change");
         await Check.Eventually(() => r.Windows.Written.Count == 1, "under way");
         r.Windows.State = new(true, SpatialFormat.WindowsSonic, SpatialFormat.WindowsSonic); // late, but it did it
         await r.Says("Windows Sonic is on");
@@ -659,13 +659,13 @@ internal static class SpatialTests
         Check.True(r.Card.SonicBtn.IsEnabled, "back");
         r.Windows.State = new(false, SpatialFormat.Off, SpatialFormat.Off);
         r.Audio.RaiseDevicesChanged();
-        await r.Says("offers no 3D sound");
+        await r.Says("doesn't offer 3D sound");
         Check.True(!r.Card.SonicBtn.IsEnabled && r.Card.OffBtn.IsChecked == false, "not supported");
     });
 
     [Test] static Task NoAnswerFromWindowsIsSaid() => Run(r => r.Windows.Fails = new COMException("no such class"), async r =>
     {
-        await r.Says("Windows didn't say");
+        await r.Says("Couldn't read 3D sound status");
         Check.True(!r.Card.SonicBtn.IsEnabled && r.Card.SettingsBtn.IsEnabled, "only the settings are left");
     }, logged: true);
 
@@ -692,7 +692,7 @@ internal static class SpatialTests
         await r.Says("3D sound is off");
         Check.True(r.Card.DemoText.Text.Contains("playing through another device"), r.Card.DemoText.Text);
         r.Press(r.Card.StereoBtn);
-        await Check.Eventually(() => r.Card.DemoText.Text.Contains("couldn't play it"), "said so");
+        await Check.Eventually(() => r.Card.DemoText.Text.Contains("couldn't play the sample"), "said so");
         Check.True(!r.Card.StopBtn.IsEnabled, "nothing to stop");
     });
 }

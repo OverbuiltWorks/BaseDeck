@@ -193,10 +193,10 @@ public partial class MainWindow : Window
         _loading = false;
         ShowStartup();
         ShowAbout();
-        _settings.SaveFailed += why => Notices.Show("settings", NoticeKind.Error, $"BaseDeck's own settings couldn't be saved: {why}", ("OK", () => Notices.Remove("settings")));
+        _settings.SaveFailed += why => Notices.Show("settings", NoticeKind.Error, $"Couldn't save settings: {why}", ("OK", () => Notices.Remove("settings")));
 
         if (_settings.Unreadable)
-            Notices.Show("defaults", NoticeKind.Warning, "BaseDeck couldn't read its own settings, so it starts with the default ones. The old ones are kept in its data folder, in settings.json.unreadable.",
+            Notices.Show("defaults", NoticeKind.Warning, "Couldn't read your settings file, so BaseDeck loaded the defaults. Your old file was kept as settings.json.unreadable in the data folder.",
                 ("OK", () => Notices.Remove("defaults")));
 
         if (_services.ShowTray) CreateTray();
@@ -258,7 +258,7 @@ public partial class MainWindow : Window
         {
             App.Log(ex);
             StopBridge();
-            BridgeStatus.Text = "Unavailable: Windows' audio service didn't answer. Restart BaseDeck to try again.";
+            BridgeStatus.Text = "Unavailable: Windows Audio didn't respond. Restart BaseDeck to try again.";
         }
     }
 
@@ -275,14 +275,14 @@ public partial class MainWindow : Window
         if (_bridge == null) return;
         BridgeStatus.Text = (_bridge.Mode, _bridge.IsDefault, _bridge.Known) switch
         {
-            _ when !_settings.VolumeBridge => "Off: only the dial and BaseDeck's own slider change the volume.",
+            _ when !_settings.VolumeBridge => "Off. Only the headset dial and BaseDeck's slider change the volume.",
             _ when _dev == null => "Waiting for the base station.",
-            (BridgeMode.Native, _, _) => "Windows controls this headset's volume by itself.",
-            (BridgeMode.Inactive, _, _) => "Windows doesn't list the headset as a sound output. Check that it is enabled in Settings > System > Sound.",
-            (_, false, _) => "Paused: Windows is playing through another device. Choose the headset as the output to use its volume here.",
+            (BridgeMode.Native, _, _) => "Windows already controls this headset's volume natively.",
+            (BridgeMode.Inactive, _, _) => "Windows doesn't list the headset as an audio output. Make sure it's enabled in Settings > System > Sound.",
+            (_, false, _) => "Paused while Windows outputs to another device. Switch Windows output to the headset to control its volume here.",
             (_, _, false) => "Waiting for the headset's volume.",
-            _ => "On: volume keys, Windows' volume sliders and scrolling on the speaker icon change the headset's volume. Windows' own slider jumps back to 100%; the pop-up shows the real level. " +
-                "While a program that runs as administrator is in front, the keys don't reach BaseDeck: use the headset's dial.",
+            _ => "On. Volume keys, Windows sliders, and scrolling over the taskbar speaker icon control the headset volume. The Windows slider snaps back to 100%, and the pop-up shows the real level. " +
+                "While an administrator window has focus, Windows blocks volume keys from reaching BaseDeck, so use the headset dial instead.",
         };
     }
 
@@ -293,7 +293,7 @@ public partial class MainWindow : Window
     private void ShowOutput()
     {
         bool elsewhere = _dev != null && _hs.Station && _bridge is { HasOutput: true, IsDefault: false };
-        string Advice(string sound) => $"Windows is playing through another device. Choose the headset as the output to hear {sound}{(_settings.VolumeBridge ? " and to use the volume keys" : "")}.";
+        string Advice(string sound) => $"Windows is playing through another device. Choose the headset as the output to hear {sound}{(_settings.VolumeBridge ? " and use the volume keys" : "")}.";
         OutputNote.Visibility = elsewhere && _headsetOn ? Visibility.Visible : Visibility.Collapsed;
         OutputText.Text = Advice("your EQ");
         _welcome?.ShowOutput(elsewhere ? Advice("the difference") : null);
@@ -302,7 +302,7 @@ public partial class MainWindow : Window
     private void OnSoundSettings(object sender, RoutedEventArgs e) => OpenSoundSettings();
 
     /// <summary>Said once, when closing the window leaves BaseDeck in the tray. Windows cuts it off after 255 characters.</summary>
-    internal const string TrayHint = "Click its icon beside the clock for the quick controls, double-click it to open the window, right-click it to exit. Can't see it? Click the ^ arrow there.";
+    internal const string TrayHint = "Click the tray icon for quick controls, double-click to open the window, or right-click to exit. If it's hidden, click the ^ arrow on the taskbar.";
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
@@ -466,7 +466,7 @@ public partial class MainWindow : Window
         MicMuteIcon.Text = MicIsMuted ? "\uEC54" : "\uE720";
         MicMuteIcon.Use(TextBlock.ForegroundProperty, MicIsMuted ? "Warn" : "Fg");
         MicMuteBtn.IsEnabled = !stuck && (_micMuted || MicSlider.IsEnabled);
-        MicMuteBtn.ToolTip = stuck ? "Muted with the button on the headset. Press it again to unmute." : (_micMuted ? "Unmute" : "Mute") + "\nHeadset mute light changes with physical button only - This doesn't change it.";
+        MicMuteBtn.ToolTip = stuck ? "Muted on the headset. Press the headset's mute button to unmute." : (_micMuted ? "Unmute" : "Mute") + "\nMutes in Windows only. The headset mute LED only responds to the physical button.";
         System.Windows.Automation.AutomationProperties.SetName(MicMuteBtn, MicIsMuted ? "Unmute microphone" : "Mute microphone");
         MicMutedText.Text = MutedOnHeadset ? " · muted on the headset" : _micMuted ? " · muted" : "";
         UpdateSliderLabels();
@@ -524,7 +524,7 @@ public partial class MainWindow : Window
         if (_current != null) _current = Again(_current) ?? _current;
         ApplyFilter();
         if (_library.Unreadable.Count == 0) Notices.Remove("presets");
-        else Notices.Show("presets", NoticeKind.Warning, $"Some of your presets couldn't be read and aren't listed: {string.Join(", ", _library.Unreadable)}. The files were left alone.",
+        else Notices.Show("presets", NoticeKind.Warning, $"Some preset files couldn't be read and aren't listed: {string.Join(", ", _library.Unreadable)}. The files weren't modified.",
             ("OK", () => Notices.Remove("presets")));
         PresetsForGames();
     }
@@ -550,7 +550,7 @@ public partial class MainWindow : Window
         EmptyText.Text = q.Length > 0 ? cat == "All" ? $"No preset matches \"{q}\"." : $"Nothing in {cat} matches \"{q}\"." : cat switch
         {
             "Favorites" => "Click the star next to a preset to keep it here and in the tray pop-up.",
-            "My presets" => "Move the sliders and choose \"Save…\", or import one that someone shared.",
+            "My presets" => "Adjust the sliders and click \"Save…\", or import a shared preset.",
             _ => "",
         };
     }
@@ -725,10 +725,10 @@ public partial class MainWindow : Window
         if (p?.Parametric != null)
         {
             double err = HardwareEq.RmsError(p.HardwareGains, p.Parametric);
-            FitText.Text = $"Imported curve, fitted to the base station's 10 bands · estimated match ±{err:0.0} dB"
-                         + (err > 1.5 ? " (narrow peaks can't be reproduced exactly)" : "");
+            FitText.Text = $"Imported curve fitted to the base station's 10 bands · estimated match ±{err:0.0} dB"
+                         + (err > 1.5 ? " (narrow peaks can't be matched exactly)" : "");
         }
-        else FitText.Text = p?.Description ?? (p != null ? "Your preset." : "Stored in the base station: works for every app and source, without virtual audio devices.");
+        else FitText.Text = p?.Description ?? (p != null ? "Custom preset." : "Saved on the base station, so it applies to every app and source without virtual audio devices.");
     }
 
 
@@ -741,10 +741,10 @@ public partial class MainWindow : Window
     private void OnShare(object sender, RoutedEventArgs e) => Share(PresetTitle.Text == EqOnStation ? "My EQ" : PresetTitle.Text, _gains);
 
     private void Share(string name, IReadOnlyList<double> gains) => ShowResult(_services.Copy(ShareText.Write(name, gains))
-        ? $"Copied \"{name}\". Paste it anywhere; in BaseDeck it goes in through \"Import…\"."
-        : "Another program is using the clipboard. Try again.");
+        ? $"Copied \"{name}\". Paste it anywhere to share, or load it in BaseDeck via \"Import…\"."
+        : "The clipboard is busy. Try again.");
 
-    private string BaseApplyStatus => _dev == null ? "Not connected: presets and sliders can be tried, but nothing is sent."
+    private string BaseApplyStatus => _dev == null ? "Not connected. You can preview presets and sliders, but nothing is sent to the headset."
         : _dev is { ReadOnlyReason: null } && _hs.Station ? "" : "Read-only";
 
     /// <summary>What came of something the user asked for, also for a screen reader. "Applied" comes with every step of a slider and isn't said.</summary>
@@ -776,7 +776,7 @@ public partial class MainWindow : Window
 
     internal async Task ImportAsync(PastedPreset found, string? name = null)
     {
-        const string getting = "Getting the preset…";
+        const string getting = "Downloading preset…";
         string before = ApplyStatus.Text;
         ImportBtn.IsEnabled = false;
         Notices.Remove("import"); // or the same error after "Try again" looks as if nothing had happened
@@ -796,7 +796,7 @@ public partial class MainWindow : Window
             ShowResult($"Imported \"{p.Name}\"");
             var skipped = p.SkippedFilters.Concat(found.Skipped).Distinct().ToList();
             if (skipped.Count > 0)
-                Notices.Show("import", NoticeKind.Warning, $"\"{p.Name}\" uses a kind of filter BaseDeck doesn't know ({string.Join(", ", skipped)}), so it sounds different from the original.",
+                Notices.Show("import", NoticeKind.Warning, $"\"{p.Name}\" uses unsupported filter types ({string.Join(", ", skipped)}), so it won't sound identical to the original.",
                     ("OK", () => Notices.Remove("import")));
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -806,7 +806,7 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException)
         {
             App.Log(ex);
-            if (!_exiting) Notices.Show("import", NoticeKind.Error, "The preset wasn't imported. " + ex.Message, ("Try again", () => _ = ImportAsync(found, name)), ("Close", () => Notices.Remove("import")));
+            if (!_exiting) Notices.Show("import", NoticeKind.Error, "Couldn't import preset. " + ex.Message, ("Try again", () => _ = ImportAsync(found, name)), ("Close", () => Notices.Remove("import")));
         }
         finally
         {
@@ -828,7 +828,7 @@ public partial class MainWindow : Window
         bool updatingCurrent = mine is { Parametric: null } && string.Equals(mine.Name, name, StringComparison.OrdinalIgnoreCase);
         if (!updatingCurrent && _presets.Any(p => p.Source == PresetSource.Mine && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
-            if (!Prompt.Confirm(this, "Save preset", $"You already have a preset called \"{name}\". Replace it with this EQ?", "Replace")) return;
+            if (!Prompt.Confirm(this, "Save preset", $"You already have a preset named \"{name}\". Replace it?", "Replace")) return;
         }
         try
         {
@@ -855,7 +855,7 @@ public partial class MainWindow : Window
         bool keyboard = PresetList.IsKeyboardFocusWithin;
         int at = PresetList.Items.IndexOf(p);
         // Another preset can be chosen in the tray while the question is open: keep to the one that was asked about.
-        if (!Prompt.Confirm(this, "Delete preset", $"Delete \"{p.Name}\"? It can't be brought back.", "Delete")) return;
+        if (!Prompt.Confirm(this, "Delete preset", $"Delete \"{p.Name}\"? This can't be undone.", "Delete")) return;
         DeleteMine(p);
         if (keyboard && PresetList.Items.Count > 0) ShowInList((EqPreset)PresetList.Items[Math.Clamp(at, 0, PresetList.Items.Count - 1)], focus: true);
     }
@@ -892,7 +892,7 @@ public partial class MainWindow : Window
             var slider = new Slider { Style = (Style)FindResource("EqSlider"), HorizontalAlignment = HorizontalAlignment.Center, Tag = i };
             string band = HardwareEq.Labels[i];
             System.Windows.Automation.AutomationProperties.SetName(slider, band.EndsWith('k') ? $"{band[..^1]} kilohertz" : $"{band} hertz");
-            slider.ToolTip = "Double-click to set to 0";
+            slider.ToolTip = "Double-click to reset to 0 dB";
             slider.ValueChanged += OnEqSlider;
             slider.MouseDoubleClick += (s, _) => ((Slider)s).Value = 0;
             slider.KeepFinger();
@@ -981,7 +981,7 @@ public partial class MainWindow : Window
                 ForgetBlindTest();
                 if (choice != _soundChoice && !_eqChangedMeanwhile) return true; // a built-in sound mode was chosen meanwhile, and is sent after this
             } while (_eqChangedMeanwhile);
-            string applied = _headsetOn ? "Applied" : GameHasEq ? "Sent to the base station; you'll hear it when the headset is on" : "Saved in the base station; you'll hear it when the headset is on";
+            string applied = _headsetOn ? "Applied" : GameHasEq ? "Sent to the base station; active once the headset turns on" : "Saved to the base station; active once the headset turns on";
             ApplyStatus.Text = applied;
             ScheduleStatusRevert(applied, _headsetOn ? 3000 : 0);
             ShowSoundMode(StationProtocol.CustomSlot);
@@ -1012,10 +1012,10 @@ public partial class MainWindow : Window
         Graph.Opacity = SliderHost.Opacity = custom ? 1 : 0.4;
         SoundModeNote.Text = slot switch
         {
-            0 when _comparing => "Comparing: playing without EQ for a moment.",
+            0 when _comparing => "Comparing without EQ.",
             0 => "Playing without EQ.",
             4 or null => "",
-            _ => "Playing a sound mode built into the base station. Its curve can't be shown.",
+            _ => "Using a built-in base station sound mode. Its curve can't be displayed.",
         };
         SoundModeNote.Visibility = SoundModeNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         EqChangedInGame();

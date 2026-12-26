@@ -129,7 +129,7 @@ public partial class MainWindow
         Add("Mute sound", _bridge?.IsMuted == true, station && _bridge != null, () => _bridge?.ToggleMute());
         AddVoice();
         items.Add(new Forms.ToolStripSeparator());
-        foreach (var (mode, name) in new[] { (NoiseMode.Off, "Noise control off"), (NoiseMode.Transparency, "Transparency"), (NoiseMode.Anc, "Noise cancelling") })
+        foreach (var (mode, name) in new[] { (NoiseMode.Off, "Noise control off"), (NoiseMode.Transparency, "Transparency"), (NoiseMode.Anc, "Noise canceling") })
             Add(name, live && _hs.Noise == mode, live, () => NoiseButton(mode).IsChecked = true);
 
         var favourites = _presets.Where(p => p.IsFavorite).Take(12).ToList();

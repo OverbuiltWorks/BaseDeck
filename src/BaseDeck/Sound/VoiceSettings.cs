@@ -42,12 +42,12 @@ internal sealed class VoiceSettings
 
     public static readonly VoiceShape[] Shapes =
     [
-        new("Natural", "Your voice as it is, without rumble.", 80),
-        new("Clear", "Easier to understand: less boxy, more detail.", 100,
+        new("Natural", "Your natural voice with low-end rumble filtered out.", 80),
+        new("Clear", "Cuts boxiness and boosts vocal clarity for easier listening.", 100,
             new(FilterType.Peaking, 300, -3, 1.0), new(FilterType.Peaking, 3200, 3.5, 0.9), new(FilterType.HighShelf, 8000, 2, 0.7)),
-        new("Warm", "Fuller and softer, for a thin or sharp voice.", 70,
+        new("Warm", "Fuller and smoother, helpful for thin or sharp mics.", 70,
             new(FilterType.LowShelf, 200, 4, 0.7), new(FilterType.Peaking, 3500, -2, 1.0), new(FilterType.HighShelf, 8000, -2, 0.7)),
-        new("Radio", "Deep and present, like a presenter.", 85,
+        new("Radio", "Deep, broadcast-style vocal presence.", 85,
             new(FilterType.Peaking, 130, 4, 0.9), new(FilterType.Peaking, 400, -4, 1.0), new(FilterType.Peaking, 3000, 4, 0.8), new(FilterType.HighShelf, 9000, 1.5, 0.7)),
     ];
 

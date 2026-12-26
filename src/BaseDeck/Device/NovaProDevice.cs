@@ -81,7 +81,7 @@ public sealed class NovaProDevice : IDisposable
     /// Null once <see cref="ReadStateAsync"/> has seen the layout it knows.
     /// </summary>
     public string? ReadOnlyReason { get; private set; } = NotYet;
-    private const string NotYet = "the base station hasn't answered yet.";
+    private const string NotYet = "the base station hasn't responded yet.";
     /// <summary>Only for want of an answer, so asking again can help.</summary>
     public bool Unread => ReadOnlyReason == NotYet;
 
@@ -109,7 +109,7 @@ public sealed class NovaProDevice : IDisposable
         catch (System.ComponentModel.Win32Exception e)
         {
             throw new StationUnavailableException(e.NativeErrorCode is 5 or 32
-                ? "Another program is keeping the base station to itself."
+                ? "Another app has exclusive access to the base station."
                 : $"Windows couldn't open the base station (error {e.NativeErrorCode}).", e);
         }
         HidDevice? ev = null;
@@ -332,7 +332,7 @@ public sealed class NovaProDevice : IDisposable
         }
         if (StationProtocol.OddLayout(w, a) is string odd)
         {
-            ReadOnlyReason = $"this base station answers differently from the ones BaseDeck knows ({odd}).";
+            ReadOnlyReason = $"this base station responds differently than BaseDeck expects ({odd}).";
             App.Log($"PID {ProductId:X4}: unexpected layout ({odd}). B0={Hex(w)} 20={Hex(a)}");
             s.Responding = true;
             s.Firmware = _firmware ??= await ReadFirmwareAsync().ConfigureAwait(false);
@@ -436,8 +436,8 @@ public sealed class NovaProDevice : IDisposable
     /// <returns>What it is now.</returns>
     public async Task<StreamMix> SetStreamMixAsync(int? main, int? aux, int? mic)
     {
-        var a = await QueryAsync(StationProtocol.Station).ConfigureAwait(false) ?? throw new System.IO.IOException("The base station didn't answer.");
-        if (StationProtocol.OddLayout(null, a) != null || StationProtocol.ReadMix(a) is not { } now) throw new System.IO.IOException("The base station's answer made no sense.");
+        var a = await QueryAsync(StationProtocol.Station).ConfigureAwait(false) ?? throw new System.IO.IOException("The base station didn't respond.");
+        if (StationProtocol.OddLayout(null, a) != null || StationProtocol.ReadMix(a) is not { } now) throw new System.IO.IOException("The base station returned an unexpected reply.");
         var wanted = now with { Main = main ?? now.Main, Aux = aux ?? now.Aux, Mic = mic ?? now.Mic };
         if (wanted != now)
             await SendAsync(StationProtocol.Mix, checked((byte)wanted.Main), (byte)wanted.Unused, checked((byte)wanted.Aux), checked((byte)wanted.Mic)).ConfigureAwait(false);

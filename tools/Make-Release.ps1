@@ -108,7 +108,7 @@ function New-Program([string]$Arch) {
     foreach ($f in $config.runtimeOptions.includedFrameworks) {
         if ([version]$f.version -lt $minimumRuntime) { throw "This includes $($f.name) $($f.version), but $minimumRuntime is the oldest allowed." }
         $texts = @(Get-ChildItem -LiteralPath (Join-Path $packages "$($f.name.ToLowerInvariant()).runtime.win-$Arch\$($f.version)") -File | Where-Object Name -match '^(LICENSE|THIRD-?PARTY-?NOTICES)')
-        if ($texts.Count -eq 0) { throw "The licence of $($f.name) wasn't found." }
+        if ($texts.Count -eq 0) { throw "The license of $($f.name) wasn't found." }
         foreach ($t in $texts) { Copy-Item -LiteralPath $t.FullName -Destination (Join-Path $licenses "$($f.name)-$($t.Name)") }
         Write-Host "$Arch includes $($f.name) $($f.version)"
     }
@@ -128,14 +128,14 @@ function New-Program([string]$Arch) {
 # ---- 2. Zip and setup file -----------------------------------------------------------------------
 
 $readme = @"
-BaseDeck $version, portable
-A small control app for the SteelSeries Arctis Nova Pro Wireless.
-Not made or endorsed by SteelSeries.
+BaseDeck $version (portable)
+Lightweight control app for the SteelSeries Arctis Nova Pro Wireless.
+Not affiliated with or endorsed by SteelSeries.
 
-1. Unpack the whole zip (right-click it, Extract All).
-2. Open BaseDeck.exe in the BaseDeck folder. Nothing is installed; settings and presets are kept in %LOCALAPPDATA%\BaseDeck.
+1. Extract the full zip (right-click it and choose Extract All).
+2. Run BaseDeck.exe inside the BaseDeck folder. Nothing is installed; settings and presets are stored in %LOCALAPPDATA%\BaseDeck.
 
-To install it after all, choose "Install on this PC" under Settings in the app.
+If you'd rather install it later, click "Install on this PC" under Settings in the app.
 "@ -replace "`r?`n", "`r`n"
 
 function New-Zip([string]$Folder, [string]$Zip, [DateTimeOffset]$Date) {

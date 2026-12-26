@@ -99,7 +99,7 @@ internal sealed unsafe class WaveLoopPlayer : ILoopPlayer
 
     private static void Check(int result)
     {
-        if (result != 0) throw new Win32Exception(result, result == 6 ? "The sound output went away." : "Windows couldn't play sound on this device.");
+        if (result != 0) throw new Win32Exception(result, result == 6 ? "The audio output disconnected." : "Windows couldn't play audio on this device.");
     }
 
     public void Dispose()

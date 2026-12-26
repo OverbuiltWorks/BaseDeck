@@ -43,7 +43,7 @@ internal static class TrayTests
     {
         var a = new BatteryAlert();
         Check.Equal(null, a.Check(50, null, true, false));
-        Check.True(a.Check(25, 100, true, false)!.Contains("spare in the base station is at 100%"), "25 %, with a charged spare");
+        Check.True(a.Check(25, 100, true, false)!.Contains("spare battery in the base station is at 100%"), "25 %, with a charged spare");
         Check.Equal(null, a.Check(25, 100, true, false), "again");
         Check.True(a.Check(12, null, true, false)!.StartsWith("12%"), "12 %");
         Check.Equal(null, a.Check(25, null, true, false), "wobble");

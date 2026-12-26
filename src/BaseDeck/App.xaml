@@ -165,7 +165,7 @@
       <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="AutomationProperties.Name" Value="Favorite"/>
-      <Setter Property="ToolTip" Value="Favorite: show in the tray pop-up"/>
+      <Setter Property="ToolTip" Value="Pin to the tray pop-up"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ToggleButton">

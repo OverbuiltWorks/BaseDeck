@@ -42,9 +42,9 @@ A new certificate has no reputation either. Windows may still warn about the fir
 | Download URL | https://github.com/OverbuiltWorks/BaseDeck/releases |
 | Privacy policy URL | https://github.com/OverbuiltWorks/BaseDeck/blob/main/docs/privacy.md |
 | Wikipedia URL | leave empty |
-| Tagline | Small open source control app for the SteelSeries Arctis Nova Pro Wireless: hardware equalizer, noise control, battery and volume. |
+| Tagline | Lightweight open-source control app for the SteelSeries Arctis Nova Pro Wireless: hardware equalizer, noise control, battery, and volume. |
 | Category | Audio |
-| Description | BaseDeck controls the headset's base station over USB: its hardware equalizer, noise cancelling, microphone, battery and volume. It is a small native Windows app without an account, tracking, advertising, drivers or administrator rights. It only sends known commands within checked ranges, never touches the firmware, and backs up the headset's settings before the first change. |
+| Description | BaseDeck controls the headset's base station over USB, including its hardware equalizer, noise canceling, microphone, battery status, and volume. It is a native Windows app that runs locally without an account, telemetry, ads, drivers, or administrator rights. It validates every command against allowed ranges, never sends firmware updates, and backs up the headset's original settings before making changes. |
 | Reputation | Real links only: reviews, forum threads, download numbers |
 | Maintainer type | Individual maintainer(s) |
 | Build system | GitHub Actions |

@@ -1,7 +1,7 @@
 # Security
 
-Please report a security problem in private: on GitHub, open the tab **Security** and choose **Report a vulnerability**, or write to support@overbuiltworks.com. Don't open a public issue. You get an answer within a week.
+Please report security issues privately: on GitHub, open the **Security** tab and click **Report a vulnerability**, or email support@overbuiltworks.com. Don't open a public issue. We'll respond within a week.
 
-Only the newest version gets fixes. The downloads include .NET, so a security update of .NET 10 also means a new version of BaseDeck.
+Only the latest release receives security fixes. Because releases bundle .NET 10, .NET security updates are shipped in new BaseDeck releases.
 
-Good to know: BaseDeck runs without administrator rights, installs no driver or service, and offers one local pipe that only programs of the same Windows account can use.
+Note on privileges: BaseDeck runs without administrator rights, doesn't install a kernel driver or background service, and exposes one local named pipe restricted to the current Windows user account.

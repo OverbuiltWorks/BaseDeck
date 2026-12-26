@@ -39,15 +39,15 @@ public partial class MainWindow
         _welcome.OnlyShown(_shownModel != null);
         if (_shownModel is { } model && _model != null)
             _welcome.Show("\uE73E", "Good", $"{model.Name}: {ConnText.Text.ToLowerInvariant()}",
-                "BaseDeck shows what this headset reports and changes nothing on it, because nobody who owns one has tested that yet.", canPlay: false);
+                "BaseDeck shows what this headset reports without changing anything on it, since write commands haven't been tested on real hardware yet.", canPlay: false);
         else if (_dev == null || !_hs.Station)
             _welcome.Show("\uE9CE", "Warn", _connecting || _connectionAdvice == null ? "Looking for your headset…" : ConnText.Text,
                 _connectionAdvice ?? "This takes a few seconds.", canPlay: false);
         else if (_dev.ReadOnlyReason is string why)
-            _welcome.Show("\uE7BA", "Warn", "Connected (read-only)", $"BaseDeck changes nothing on this headset, because {why}", canPlay: false);
+            _welcome.Show("\uE7BA", "Warn", "Connected (read-only)", $"BaseDeck is running in read-only mode because {why}", canPlay: false);
         else
             _welcome.Show("\uE73E", "Good", _headsetOn ? "Your headset is connected" : "Your base station is connected",
-                (_headsetOn ? "" : "Switch the headset on to hear the difference. ") + "Its settings were backed up before any change, so you can always go back (Settings > Go back).", canPlay: true);
+                (_headsetOn ? "" : "Turn the headset on to hear the difference. ") + "Your original settings are backed up automatically before any changes, so you can always restore them under Settings > Original settings.", canPlay: true);
     }
 
     /// <summary>Plays a preset, or puts back exactly what played before the first one: the curve and the choice.</summary>

@@ -115,15 +115,15 @@ public partial class MainWindow
     {
         string note = _settings.ScreenOffMinutes switch
         {
-            _ when _dev is { ReadOnlyReason: null, HasScreen: false } => "Not possible with this base station.",
-            _ when _dev is { ReadOnlyReason: not null } && _hs.Station => "BaseDeck only reads from this base station, so it can't do this.",
-            <= 0 => "The screen glows day and night, and in time its picture burns in. This turns it fully off, as long as BaseDeck is running.",
-            _ when _ggRunning == true => "Waiting: SteelSeries GG is running and draws on the screen too.",
-            _ when _screen.Refused => "The base station didn't turn its screen off. BaseDeck tries again the next time you're away.",
-            _ => "Also while Windows is locked and while the PC sleeps" + (_startsAtSignIn ? " or is shut down. "
-                    : ". When the PC shuts down the screen stays on, because BaseDeck doesn't start at sign-in and couldn't turn it on again. ")
-                + "The keyboard, the mouse, an Xbox controller, the dial or switching the headset on wakes it. "
-                + "Films aren't noticed, nor are controllers that Windows doesn't show as Xbox controllers, unless the game is on the Games page.",
+            _ when _dev is { ReadOnlyReason: null, HasScreen: false } => "Not supported on this base station.",
+            _ when _dev is { ReadOnlyReason: not null } && _hs.Station => "BaseDeck only reads from this base station, so it can't control the screen.",
+            <= 0 => "The OLED screen stays lit all day and can burn in over time. Turn this on to blank it automatically while BaseDeck is running.",
+            _ when _ggRunning == true => "Paused while SteelSeries GG is running, since GG also draws on the screen.",
+            _ when _screen.Refused => "The base station didn't turn its screen off. BaseDeck will try again next time you're away.",
+            _ => "Also blanks the screen when Windows is locked and while the PC sleeps" + (_startsAtSignIn ? " or is shut down. "
+                    : ". When the PC shuts down, the screen stays on because BaseDeck doesn't start at sign-in and wouldn't be able to turn it back on. ")
+                + "Pressing a key, moving the mouse, using an Xbox controller, turning the dial, or powering on the headset wakes it. "
+                + "Videos and non-Xbox controllers don't count as activity unless the app is added on the Games page.",
         };
         BaseStation.ShowAway(_settings.ScreenOffMinutes, note);
     }
@@ -222,7 +222,7 @@ public partial class MainWindow
                     App.Log(e); // also an I/O error: here it is the only trace of what went wrong
                     _screen.Failed(step, Clock);
                     if (step == ScreenCare.Step.GiveBack)
-                        Notices.Show("screen", NoticeKind.Warning, "The base station's screen couldn't be turned on again yet. BaseDeck keeps trying. Unplugging the base station's USB cable and plugging it back in also helps.");
+                        Notices.Show("screen", NoticeKind.Warning, "Couldn't turn the base station screen back on yet. BaseDeck will keep retrying, or you can unplug and reconnect the USB cable.");
                 }
             }
         }

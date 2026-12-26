@@ -74,12 +74,12 @@ internal static class BlindTests
         Check.Near(18 / 256.0, Vote(1, 7).Luck, 1e-12);
         Check.Equal("You prefer Balanced", Vote(8, 0).Result("Balanced", "No EQ").Title);
         Check.Equal("You prefer No EQ", Vote(1, 7).Result("Balanced", "No EQ").Title);
-        Check.Equal("You lean towards Balanced", Vote(6, 2).Result("Balanced", "No EQ").Title);
+        Check.Equal("You lean toward Balanced", Vote(6, 2).Result("Balanced", "No EQ").Title);
         Check.Equal("No clear favorite", Vote(4, 4).Result("Balanced", "No EQ").Title);
         Check.Equal(2, Vote(3, 3).Undecided);
         Check.Equal("No clear favorite", Vote(0, 0).Result("Balanced", "No EQ").Title);
-        Check.True(Vote(8, 0).Result("Balanced", "No EQ").Text.EndsWith("this far less than 1% of the time."), Vote(8, 0).Result("Balanced", "No EQ").Text);
-        Check.True(Vote(7, 1).Result("Balanced", "No EQ").Text.EndsWith("this far only 7% of the time."), Vote(7, 1).Result("Balanced", "No EQ").Text);
+        Check.True(Vote(8, 0).Result("Balanced", "No EQ").Text.EndsWith("scores this high less than 1% of the time."), Vote(8, 0).Result("Balanced", "No EQ").Text);
+        Check.True(Vote(7, 1).Result("Balanced", "No EQ").Text.EndsWith("only scores this high 7% of the time."), Vote(7, 1).Result("Balanced", "No EQ").Text);
         Check.True(!Vote(6, 2).Result("Balanced", "No EQ").Text.Contains("only"), "29% isn't little: " + Vote(6, 2).Result("Balanced", "No EQ").Text);
     }
 
@@ -372,6 +372,6 @@ internal static class BlindTests
         r.Station.Push(0xB7, 0, 8, 1);
         await Check.Eventually(() => r.Window.ConnText.Text == "Headset is off", "off");
         await r.Window.BlindAsync(_ => throw new InvalidOperationException("shown"));
-        Check.True(r.Window.Notices.TextOf("blind")!.Contains("Switch the headset on"), "says so");
+        Check.True(r.Window.Notices.TextOf("blind")!.Contains("Turn the headset on"), "says so");
     });
 }

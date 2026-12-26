@@ -133,8 +133,8 @@
           <TextBlock x:Name="EmptyText" Grid.Row="2" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" VerticalAlignment="Top"/>
           <StackPanel Grid.Row="3" Margin="0,10,0,0">
             <UniformGrid Columns="2">
-              <Button x:Name="ImportBtn" Content="Import…" Padding="6,5" AutomationProperties.Name="Import a preset" Click="OnImport" ToolTip="Shared presets, Sonar links, AutoEq and Equalizer APO" Margin="0,0,4,0"/>
-              <Button x:Name="BlindBtn" Content="Blind test…" Padding="6,5" Click="OnBlind" ToolTip="Find out which of two EQs you really prefer: same music, same loudness, hidden order" Margin="4,0,0,0"/>
+              <Button x:Name="ImportBtn" Content="Import…" Padding="6,5" AutomationProperties.Name="Import a preset" Click="OnImport" ToolTip="Import shared presets, Sonar links, AutoEq, or Equalizer APO curves" Margin="0,0,4,0"/>
+              <Button x:Name="BlindBtn" Content="Blind test…" Padding="6,5" Click="OnBlind" ToolTip="Compare two EQs blind using the same loudness-matched track" Margin="4,0,0,0"/>
             </UniformGrid>
           </StackPanel>
         </Grid>
@@ -154,7 +154,7 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <TextBlock x:Name="PresetTitle" Text="Equalizer" Style="{StaticResource CardTitle}" FontSize="16" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
             <TextBlock x:Name="FitText" Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,2,0,0"
-                       Text="Hardware EQ on the base station: works for every app and source, no virtual audio devices."/>
+                       Text="Saved on the base station, so it applies to every app and source without virtual audio devices."/>
             <StackPanel x:Name="Legend" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0" Visibility="Collapsed">
               <Rectangle Width="14" Height="2" Fill="{DynamicResource Warn}" Margin="0,0,5,0" VerticalAlignment="Center"/>
               <TextBlock Text="Original" Style="{StaticResource Caption}" Margin="0,0,12,0"/>
@@ -175,10 +175,10 @@
                 <TextBlock Text="&#xE7A6;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>
               </Button>
               <Button x:Name="CompareBtn" Content="Hear it without EQ" Click="OnCompare" IsEnabled="False" Margin="0,4,8,0"
-                      ToolTip="Switches between your EQ and no EQ. The louder of the two often seems better, so compare at the same loudness."/>
-              <Button Content="Flat" Click="OnFlat" ToolTip="Moves all sliders to 0" Margin="0,4,8,0"/>
-              <Button x:Name="SaveBtn" Content="Save…" AutomationProperties.Name="Save as preset" Click="OnSaveMine" ToolTip="Saves this EQ as a preset of your own (Ctrl+S)" Margin="0,4,8,0"/>
-              <Button x:Name="ShareBtn" Content="Share" Click="OnShare" ToolTip="Copies this EQ as a line of text to paste in a chat or post" Margin="0,4,8,0"/>
+                      ToolTip="Switch between your EQ and flat sound. Louder usually sounds better, so compare at the same volume."/>
+              <Button Content="Flat" Click="OnFlat" ToolTip="Reset all bands to 0 dB" Margin="0,4,8,0"/>
+              <Button x:Name="SaveBtn" Content="Save…" AutomationProperties.Name="Save as preset" Click="OnSaveMine" ToolTip="Save this EQ as a custom preset (Ctrl+S)" Margin="0,4,8,0"/>
+              <Button x:Name="ShareBtn" Content="Share" Click="OnShare" ToolTip="Copy this EQ as a single line of text to share" Margin="0,4,8,0"/>
               <!-- An icon, because with words the row breaks in two and the curve jumps with every change between one's own presets and the others. -->
               <Button x:Name="DeleteBtn" Click="OnDeleteMine" ToolTip="Delete preset" AutomationProperties.Name="Delete preset" Visibility="Collapsed" Margin="0,4,0,0">
                 <TextBlock Text="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>
@@ -209,7 +209,7 @@
             <TextBlock x:Name="MixNote" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
             <StackPanel x:Name="OutputNote" Margin="0,6,0,0" Visibility="Collapsed">
               <TextBlock x:Name="OutputText" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-              <Button Content="Windows' sound settings…" Click="OnSoundSettings" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+              <Button Content="Windows sound settings…" Click="OnSoundSettings" HorizontalAlignment="Left" Margin="0,6,0,0"/>
             </StackPanel>
 
             <TextBlock Text="Sound mode" Style="{StaticResource Section}"/>
@@ -229,7 +229,7 @@
               <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.5*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
               <RadioButton x:Name="NcOff" AutomationProperties.Name="Noise control off" Content="Off" Style="{StaticResource Seg}" GroupName="nc" Checked="OnNoise"/>
               <RadioButton x:Name="NcTr" Grid.Column="1" Content="Transparency" Style="{StaticResource Seg}" GroupName="nc" Checked="OnNoise"/>
-              <RadioButton x:Name="NcAnc" AutomationProperties.Name="Noise cancelling" Grid.Column="2" Content="ANC" ToolTip="Active noise cancelling" Style="{StaticResource Seg}" GroupName="nc" Checked="OnNoise"/>
+              <RadioButton x:Name="NcAnc" AutomationProperties.Name="Noise canceling" Grid.Column="2" Content="ANC" ToolTip="Active noise canceling" Style="{StaticResource Seg}" GroupName="nc" Checked="OnNoise"/>
             </Grid>
             <StackPanel x:Name="TrPanel">
               <DockPanel Margin="0,10,0,0">
@@ -318,7 +318,7 @@
               <TextBlock x:Name="StartupNote" Style="{StaticResource Caption}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" Margin="26,4,0,0"/>
               <Button x:Name="StartupRetryBtn" Content="Retry" Click="OnStartupRetry" HorizontalAlignment="Left" Margin="26,6,0,0" Visibility="Collapsed" AutomationProperties.Name="Retry startup setting"/>
               <CheckBox x:Name="BatteryAlertCheck" Margin="0,12,0,0" Checked="OnBatteryAlertToggle" Unchecked="OnBatteryAlertToggle">
-                <TextBlock Text="Tell me when the headset's battery is low" TextWrapping="Wrap"/>
+                <TextBlock Text="Notify me when the headset battery is low" TextWrapping="Wrap"/>
               </CheckBox>
               <TextBlock x:Name="TrayCloseNote" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,12,0,0"
                          Text="Closing this window minimizes BaseDeck to the system tray (near the clock) while active features are enabled."/>
@@ -331,9 +331,9 @@
           <ui:SpatialCard x:Name="Spatial" Margin="0,0,0,14"/>
           <Border x:Name="BackupCard" Style="{StaticResource Card}" Margin="0,0,0,14">
             <StackPanel>
-              <TextBlock Text="Go back" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
+              <TextBlock Text="Original settings" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
               <TextBlock x:Name="BackupText" TextWrapping="Wrap" Margin="0,0,0,10"/>
-              <Button x:Name="RestoreBtn" Content="Put the headset's old settings back…" Click="OnRestore" IsEnabled="False" HorizontalAlignment="Left"/>
+              <Button x:Name="RestoreBtn" Content="Restore original settings…" Click="OnRestore" IsEnabled="False" HorizontalAlignment="Left"/>
             </StackPanel>
           </Border>
           <Border Style="{StaticResource Card}">
@@ -345,12 +345,12 @@
                 <Button x:Name="InstallBtn" Content="Install on this PC…" Click="OnInstall" Margin="0,6,8,0" Visibility="Collapsed"/>
                 <Button x:Name="LicenceBtn" Content="License" Click="OnLicence" Margin="0,6,8,0"/>
                 <Button x:Name="NoticesBtn" Content="Third-party notices" Click="OnNotices" Margin="0,6,8,0"/>
-                <Button x:Name="DemoBtn" Content="Open the demo" Click="OnDemo" Margin="0,6,8,0" ToolTip="Opens a second window with a simulated headset, to look around without changing anything"/>
-                <Button x:Name="ProblemBtn" Content="Report a problem" Click="OnProblem" Margin="0,6,8,0" ToolTip="Opens the project's page in your browser"/>
+                <Button x:Name="DemoBtn" Content="Open demo" Click="OnDemo" Margin="0,6,8,0" ToolTip="Opens a second window with a simulated headset so you can explore without changing real settings"/>
+                <Button x:Name="ProblemBtn" Content="Report a problem" Click="OnProblem" Margin="0,6,8,0" ToolTip="Opens the GitHub issues page in your browser"/>
               </WrapPanel>
               <StackPanel x:Name="StoreCopyPanel" Margin="0,14,0,0" Visibility="Collapsed">
                 <TextBlock x:Name="StoreCopyText" TextWrapping="Wrap"
-                           Text="When this app is uninstalled, Windows deletes your presets, the settings and the backup of the headset with it. Save a copy first if you want to keep them."/>
+                           Text="Uninstalling the Microsoft Store version deletes your presets, settings, and headset backup. Save a copy first if you want to keep them."/>
                 <Button x:Name="StoreCopyBtn" Content="Save a copy in Documents" Click="OnStoreCopy" HorizontalAlignment="Left" Margin="0,8,0,0"/>
               </StackPanel>
             </StackPanel>

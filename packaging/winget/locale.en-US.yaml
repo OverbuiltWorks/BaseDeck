@@ -11,8 +11,8 @@ License: MIT
 LicenseUrl: https://github.com/OWNER/REPO/blob/v{{VERSION}}/LICENSE
 Copyright: Copyright (c) 2026 Overbuilt Works
 PrivacyUrl: https://github.com/OWNER/REPO/blob/v{{VERSION}}/docs/privacy.md
-ShortDescription: Small control app for the SteelSeries Arctis Nova Pro Wireless headset.
-Description: Equalizer with presets, game and chat mix, a sound for each game, noise control, microphone clean-up, battery and Windows volume for the headset, without an account and without a background service. An independent project, not made or endorsed by SteelSeries.
+ShortDescription: Lightweight control app for the SteelSeries Arctis Nova Pro Wireless headset.
+Description: Hardware equalizer with presets, game/chat mix, per-game audio profiles, noise control, microphone cleanup, battery status, and Windows volume control for the headset. Runs locally without an account or background service. Independent open-source project, not affiliated with or endorsed by SteelSeries.
 Moniker: basedeck
 Tags:
 - audio

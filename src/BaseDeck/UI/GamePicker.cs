@@ -39,12 +39,12 @@ internal sealed class GamePicker : Window
         buttons.Children.Add(Ok);
         buttons.Children.Add(cancel);
         var panel = new StackPanel { Margin = new Thickness(18) };
-        panel.Children.Add(new TextBlock { Text = "Which one is it?", Style = (Style)FindResource("CardTitle"), Margin = default });
+        panel.Children.Add(new TextBlock { Text = "Which app is your game?", Style = (Style)FindResource("CardTitle"), Margin = default });
         var hint = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0),
-            Text = items.Count > 0 ? "These are open right now, usually the last used first. If your game isn't here, start it and come back with Alt+Tab."
-                : "No other program is open. Start the game, wait until you see its window, and come back with Alt+Tab.",
+            Text = items.Count > 0 ? "Showing currently open apps, most recently used first. If your game isn't listed, launch it and Alt+Tab back here."
+                : "No other apps are open. Launch your game, wait for its window to appear, and Alt+Tab back here.",
         };
         hint.Use(TextBlock.ForegroundProperty, "Dim");
         panel.Children.Add(hint);

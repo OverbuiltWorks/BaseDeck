@@ -218,7 +218,7 @@
           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <TextBlock Text="Game" FontSize="12" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="0,0,10,0"/>
           <Slider x:Name="MixSlider" AutomationProperties.Name="Game and chat mix" Grid.Column="1" Style="{StaticResource MixSlider}" VerticalAlignment="Center"
-                  IsMoveToPointEnabled="False" ValueChanged="OnMix" ToolTip="Game and chat mix. Towards one side, the other gets quieter."/>
+                  IsMoveToPointEnabled="False" ValueChanged="OnMix" ToolTip="Game and chat mix. Slide toward Game or Chat to lower the other side."/>
           <TextBlock Text="Chat" Grid.Column="2" FontSize="12" Foreground="{DynamicResource Dim}" VerticalAlignment="Center" Margin="10,0,0,0"/>
         </Grid>
 
@@ -228,7 +228,7 @@
           <UniformGrid Columns="3">
             <RadioButton x:Name="NcOff" AutomationProperties.Name="Noise control off" Content="Off" Tag="&#xE711;" GroupName="fnc" Style="{StaticResource FlySeg}" Checked="OnNoise"/>
             <RadioButton x:Name="NcTr" Content="Transparency" Tag="&#xE890;" GroupName="fnc" Style="{StaticResource FlySeg}" Checked="OnNoise"/>
-            <RadioButton x:Name="NcAnc" AutomationProperties.Name="Noise cancelling" Content="ANC" Tag="&#xE7F6;" GroupName="fnc" Style="{StaticResource FlySeg}" Checked="OnNoise"/>
+            <RadioButton x:Name="NcAnc" AutomationProperties.Name="Noise canceling" Content="ANC" Tag="&#xE7F6;" GroupName="fnc" Style="{StaticResource FlySeg}" Checked="OnNoise"/>
           </UniformGrid>
         </Border>
         <Grid x:Name="TrRow" Margin="0,8,0,0">

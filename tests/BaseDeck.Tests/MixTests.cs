@@ -690,7 +690,7 @@ internal static class MixTests
         await Check.Eventually(() => page.OutputText.Text.StartsWith("Nothing is playing yet"), "nothing plays");
         windows.Start(Discord, "Discord", endpoint: "Speakers");
         r.Window.ShowPage(r.Window.TabHeadset); r.Window.ShowPage(r.Window.TabMix);
-        await Check.Eventually(() => page.ElsewhereText.Text.StartsWith("Discord plays to Speakers"), "chat goes elsewhere");
+        await Check.Eventually(() => page.ElsewhereText.Text.StartsWith("Discord is outputting to Speakers"), "chat goes elsewhere");
         r.Audio.SetDefault("speakers");
         await Check.Eventually(() => page.OutputText.Text.Contains("another output") && page.SoundSettingsBtn.IsVisible && !page.ElsewhereText.IsVisible, "headset isn't the output: one advice, not two");
         var output = r.Audio.Output;

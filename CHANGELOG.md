@@ -1,5 +1,16 @@
 # Changes
 
+## 1.1.2
+
+**Better**
+
+- Safer uninstall prompt: replaces the old Yes/No/Cancel message with a dark dialog where deleting presets and settings is an opt-in checkbox and Cancel/Esc is the safe default.
+- Faster, non-blocking sleep teardown with Modern Standby (S0ix) notifications and automatic wake recovery for read-only headset models.
+- Full horizontal and vertical scrolling on the Headset and Games pages so small and highly scaled screens (1080p at 225-250% or 768p at 175%) never clip controls.
+- High Contrast theme brushes and explicit disabled states, Windows 10 dark title bar and flyout borders, Per-Monitor V2 DPI setup window, and persisted window bounds.
+- Tray flyout and OSD polish: interactive microphone mute button, double-click debounce, foreground-monitor OSD placement with priority alert protection, hotplug refresh, and US English copy throughout.
+- Digitally signed and RFC-3161 timestamped with Microsoft Azure Artifact Signing (`BaseDeck.exe`, `BaseDeck.dll`, and `BaseDeck-1.1.2-setup.exe`).
+
 ## 1.1.1
 
 **Signed release & hardening**

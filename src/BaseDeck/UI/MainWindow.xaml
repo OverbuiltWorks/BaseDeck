@@ -62,7 +62,7 @@
 
     <!-- As high as there is room, but never so low or narrow that cards or controls clip: then it scrolls. -->
     <ScrollViewer x:Name="HeadsetScroll" Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" PanningMode="Both" Focusable="False" PreviewMouseWheel="OnHeadsetWheel">
-    <Border MinWidth="818" Width="{Binding ViewportWidth, ElementName=HeadsetScroll}">
+    <Border MinWidth="818" Width="{Binding ViewportWidth, ElementName=HeadsetScroll}" Visibility="{Binding Visibility, ElementName=PageHeadset}">
     <Grid x:Name="PageHeadset" MinHeight="400" Height="{Binding ViewportHeight, ElementName=HeadsetScroll}" Style="{StaticResource BesideBar}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="1*" MinWidth="208" MaxWidth="290"/>

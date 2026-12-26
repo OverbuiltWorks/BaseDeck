@@ -271,10 +271,22 @@ public sealed class NovaProDevice : IDisposable
     /// <summary>One-shot check after S0ix resume: disconnects immediately if the HID handle went stale instead of waiting MaxSilence polls.</summary>
     public async Task<bool> ProbeOnResumeAsync()
     {
-        var reply = await QueryAsync(StationProtocol.Station, 400).ConfigureAwait(false);
-        if (reply != null) return true;
-        if (!_cts.IsCancellationRequested && _everAnswered) SignalDisconnect();
-        return false;
+        try
+        {
+            var reply = await QueryAsync(StationProtocol.Station, 400).ConfigureAwait(false);
+            if (reply != null) return true;
+            if (!_cts.IsCancellationRequested && _everAnswered) SignalDisconnect();
+            return false;
+        }
+        catch (System.IO.IOException)
+        {
+            if (!_cts.IsCancellationRequested) SignalDisconnect();
+            return false;
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

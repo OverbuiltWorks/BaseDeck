@@ -9,6 +9,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using BaseDeck.Device;
 using BaseDeck.Device.Models;
+using BaseDeck.Eq;
+using BaseDeck.Games;
 using BaseDeck.Install;
 using BaseDeck.Presets;
 using BaseDeck.SetupFile;
@@ -47,6 +49,55 @@ internal static class UxReviewTests
         finally { d.Close(); }
     });
 
+    [Test] static Task PreMainWindowPromptDoesNotShutdownApp() => Ui.Run(() =>
+    {
+        var app = Application.Current!;
+        var prevMain = app.MainWindow;
+        var prevMode = app.ShutdownMode;
+        var prevShow = Prompt.Show;
+        try
+        {
+            app.MainWindow = null;
+            app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+            Prompt.Show = d =>
+            {
+                d.WindowStartupLocation = WindowStartupLocation.Manual;
+                d.Left = -6000;
+                d.Top = -6000;
+                d.ShowInTaskbar = false;
+                d.ShowActivated = false;
+                d.Loaded += (_, _) => d.Dispatcher.BeginInvoke(() =>
+                {
+                    if (d is MessageDialog m)
+                    {
+                        var peer = new ButtonAutomationPeer(m.Cancel ?? m.Ok);
+                        ((System.Windows.Automation.Provider.IInvokeProvider)peer.GetPattern(PatternInterface.Invoke)).Invoke();
+                    }
+                    else d.Close();
+                });
+                return d.ShowDialog();
+            };
+
+            Prompt.Info("Standalone startup notice", "BaseDeck");
+            Check.True(!app.Dispatcher.HasShutdownStarted, "Prompt.Info before MainWindow did not trigger shutdown");
+            Check.Equal(null, app.MainWindow, "Prompt.Info cleared auto-assigned MainWindow");
+            Check.Equal(ShutdownMode.OnMainWindowClose, app.ShutdownMode, "ShutdownMode restored after Prompt.Info");
+
+            bool confirmed = Prompt.AskConfirm("Use saved copy?", "BaseDeck", "Use saved copy", "Start fresh");
+            Check.Equal(false, confirmed, "AskConfirm canceled cleanly via Cancel button");
+            Check.True(!app.Dispatcher.HasShutdownStarted, "Prompt.AskConfirm before MainWindow did not trigger shutdown");
+            Check.Equal(null, app.MainWindow, "Prompt.AskConfirm cleared auto-assigned MainWindow");
+            Check.Equal(ShutdownMode.OnMainWindowClose, app.ShutdownMode, "ShutdownMode restored after Prompt.AskConfirm");
+        }
+        finally
+        {
+            Prompt.Show = prevShow;
+            app.ShutdownMode = prevMode;
+            app.MainWindow = prevMain;
+        }
+        return Task.CompletedTask;
+    });
+
     // ---- P0 #2 + P1 #3: Async suspend budget (~1.2s), S0ix resume probe, hotplug, status ------
 
     [Test] static Task AsyncSuspendStaysWithinBudgetEvenWhenDeviceHangs() => WindowTests.Run("""{"MixDial":true,"ScreenOffMinutes":5}""", _ => { }, async r =>
@@ -75,6 +126,74 @@ internal static class UxReviewTests
         await r.Connected();
     });
 
+    [Test] static Task AsyncSleepDuringGameProfileRestoresSessionAndOffersByHandEq()
+    {
+        var browser = new RunningProgram(90, "browser.exe", @"C:\Programs\Browser\browser.exe");
+        var progA = new RunningProgram(10, "a.exe", @"D:\A\a.exe");
+        var progB = new RunningProgram(11, "b.exe", @"D:\B\b.exe");
+        var programs = new SimulatedPrograms { Front = browser, Open = [browser] };
+        var quick = new GameTimes(TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(30), TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(10));
+        const string settings = """
+            {"LastPresetKey":"BaseDeck|Warm","Games":[
+              {"Name":"Alpha","Path":"D:\\A\\a.exe","Preset":"BaseDeck|Footsteps","Noise":0},
+              {"Name":"Beta","Path":"D:\\B\\b.exe","Preset":"BaseDeck|Deep bass"}
+            ]}
+            """;
+        static byte[] Curve(string name) => BuiltInPresets.All.First(p => p.Name == name).Gains!.Select(HardwareEq.Encode).ToArray();
+        static bool Plays(SimulatedStation s, string name) => s.EqSlot == 4 && s.Eq.SequenceEqual(Curve(name));
+
+        return WindowTests.Run(settings, r =>
+        {
+            r.Programs = programs;
+            r.GameTimes = quick;
+        }, async r =>
+        {
+            await r.Connected();
+            var (w, s) = (r.Window, r.Station!);
+            var own = (byte[])s.Eq.Clone();
+
+            // 1. By-hand EQ change during a game + async PauseAsync(Sleep): own EQ restored, before-game.json cleared, by-hand EQ offered.
+            programs.Show(progB);
+            await Check.Eventually(() => Plays(s, "Deep bass"), "Beta profile active");
+            w.SetBand(4, 6);
+            await Check.Eventually(() => s.Eq[4] == 32 && w.Notices.TextOf("game")?.StartsWith("You changed the sound") == true, "by-hand edit recorded");
+            await w.PauseAsync("The PC is going to sleep", MainWindow.PauseReason.Sleep);
+            Check.True(s.Eq.SequenceEqual(own), "own EQ restored on station during async sleep");
+            Check.Equal(null, GameSession.Load(), "before-game.json cleared after async sleep restore");
+            Check.True(AppSettings.Load().MadeInGame != null && w.Notices.IsShown("made"), "by-hand game EQ offered after async sleep");
+
+            await w.ResumeAsync(10, MainWindow.PauseReason.Sleep);
+            await Check.Eventually(() => Plays(s, "Deep bass"), "Beta profile back after wake", 9000);
+            Check.True(w.Notices.IsShown("made"), "offer still visible after wake");
+            WindowTests.Press(w, "No");
+            programs.Close(progB, browser);
+            await Check.Eventually(() => s.Eq.SequenceEqual(own), "own EQ back after Beta closes");
+
+            // 2. Async PauseAsync(Sleep) during a blind test in a game updates EqBeforeBlindTest from game EQ to own EQ.
+            programs.Show(progA);
+            await Check.Eventually(() => Plays(s, "Footsteps") && s.Noise == 0, "Alpha profile active");
+            await GameTests.Compare(w, async blind =>
+            {
+                blind.FirstBox.SelectedItem = blind.FirstBox.Items.Cast<BlindChoice>().First(c => c.Name == "Airy");
+                await blind.StartAsync();
+                await blind.HearAsync(1);
+                await blind.HearAsync(2);
+                programs.Close(progA, browser);
+                await w.PauseAsync("The PC is going to sleep", MainWindow.PauseReason.Sleep);
+                Check.True(s.Eq.SequenceEqual(own) && s.Noise == 2, "own EQ and noise restored during blind test async sleep");
+                Check.Equal(null, GameSession.Load(), "game session cleared during blind test async sleep");
+                var before = AppSettings.Load().EqBeforeBlindTest;
+                Check.True(before?.Gains != null && before.Gains.Select(HardwareEq.Encode).SequenceEqual(own),
+                    "EqBeforeBlindTest updated from game EQ to own EQ on async sleep");
+            });
+
+            await w.ResumeAsync(10, MainWindow.PauseReason.Sleep);
+            await Check.Eventually(() => w.ConnText.Text == "Connected" && AppSettings.Load().EqBeforeBlindTest == null, "awake and blind test cleared", 9000);
+            await Task.Delay(150);
+            Check.True(s.Eq.SequenceEqual(own) && s.EqSlot == 4 && s.Noise == 2, "own EQ and noise stay after waking up");
+        });
+    }
+
     [Test] static Task ModernStandbyResumeProbesPollNullHeadset() => Ui.Run(async () =>
     {
         var h = SimulatedHeadset.Demo("nova5");
@@ -94,6 +213,36 @@ internal static class UxReviewTests
         finally { r.Window.ForceClose(); }
     });
 
+    [Test] static Task S0ixResumeProbeHandlesIoExceptionAndPolledReadOnlyHeadsets() => Ui.Run(async () =>
+    {
+        // 1. IOException during NovaProDevice.ProbeOnResumeAsync signals disconnect cleanly without faulting.
+        var station = new SimulatedStation();
+        using (var dev = station.Open())
+        {
+            await dev.ReadStateAsync();
+            int disconnected = 0;
+            dev.Disconnected += () => disconnected++;
+            station.FailWrites = true;
+            bool ok = await dev.ProbeOnResumeAsync();
+            Check.True(!ok && disconnected == 1, "IOException on stale S0ix handle signals disconnect instead of throwing");
+        }
+
+        // 2. Polled read-only headsets (e.g., Nova 7 with 60s Poll) are also probed immediately on S0ix resume.
+        var h = SimulatedHeadset.Demo("nova7");
+        Check.True(h.Model.Family.Poll != null, "Nova 7 has periodic polling");
+        var bus = new SimulatedBus(h);
+        var r = new WindowTests.Rig { Station = null, Bus = bus };
+        await r.Start("{}");
+        try
+        {
+            await Check.Eventually(() => r.Window.ConnText.Text == "Connected", "Nova 7 connected", 8000);
+            int queriesBefore = h.Written.Count;
+            await r.Window.OnPowerResumeAsync(settleMs: 10);
+            await Check.Eventually(() => h.Written.Count > queriesBefore, "one-shot resume probe queried polled read-only headset", 3000);
+        }
+        finally { r.Window.ForceClose(); }
+    });
+
     [Test] static Task UsbDeviceChangeTriggersImmediateReconnect() => WindowTests.Run("{}", r =>
     {
         r.Station = null;
@@ -109,7 +258,18 @@ internal static class UxReviewTests
     // ---- P0 #3: Horizontal scrollbars on 1080p@250% & 768p@175% -------------------------------
 
     [Test] static Task CompactHighDpiViewportsScrollHorizontallyWithoutClipping() => WindowTests.Run(
-        """{"Games":[{"Name":"Horizon Racer Deluxe","Path":"D:\\A\\racer.exe"}]}""", _ => { }, async r =>
+        """
+        {"Games":[
+          {"Name":"Horizon Racer Deluxe","Path":"D:\\A\\racer1.exe"},
+          {"Name":"Horizon Racer 2","Path":"D:\\A\\racer2.exe"},
+          {"Name":"Horizon Racer 3","Path":"D:\\A\\racer3.exe"},
+          {"Name":"Horizon Racer 4","Path":"D:\\A\\racer4.exe"},
+          {"Name":"Horizon Racer 5","Path":"D:\\A\\racer5.exe"},
+          {"Name":"Horizon Racer 6","Path":"D:\\A\\racer6.exe"},
+          {"Name":"Horizon Racer 7","Path":"D:\\A\\racer7.exe"},
+          {"Name":"Horizon Racer 8","Path":"D:\\A\\racer8.exe"}
+        ]}
+        """, _ => { }, async r =>
     {
         await r.Connected();
         var w = r.Window;
@@ -125,14 +285,28 @@ internal static class UxReviewTests
         var devRect = w.DevicePanel.TransformToAncestor(w.HeadsetScroll).TransformBounds(new Rect(w.DevicePanel.RenderSize));
         Check.True(devRect.Right <= w.HeadsetScroll.ViewportWidth + 24, $"Device settings reachable via horizontal scroll (right={devRect.Right:0}, vw={w.HeadsetScroll.ViewportWidth:0})");
 
-        // GamesPage coordinated 2D scroll
+        // Switching away from Headset collapses the inner wrapper so no phantom horizontal scrollbar renders on other tabs.
         w.ShowPage(w.TabGames);
         await Ui.Idle(200);
+        Check.Equal(Visibility.Collapsed, w.HeadsetScroll.ComputedHorizontalScrollBarVisibility, "no phantom HeadsetScroll horizontal scrollbar on Games tab");
         Check.Equal(Visibility.Visible, w.PageGames.Scroll.ComputedHorizontalScrollBarVisibility, "GamesPage shows horizontal scrollbar at 1080p@250%");
+        Check.Equal(Visibility.Visible, w.PageGames.Scroll.ComputedVerticalScrollBarVisibility, "GamesPage shows vertical scrollbar with 8 games");
         Check.True(w.PageGames.Scroll.ScrollableWidth > 40, $"GamesPage scrolls horizontally ({w.PageGames.Scroll.ScrollableWidth:0} px)");
-        w.PageGames.Scroll.ScrollToHorizontalOffset(50);
+        w.PageGames.Scroll.ScrollToRightEnd();
         await Ui.Idle(100);
-        Check.Near(50, w.PageGames.HeadingsScroll.HorizontalOffset, 1, "GamesPage headings stay aligned with horizontal scroll");
+        Check.Near(w.PageGames.Scroll.HorizontalOffset, w.PageGames.HeadingsScroll.HorizontalOffset, 1, "GamesPage headings reach exact max right scroll even with vertical scrollbar");
+
+        w.ShowPage(w.TabMix);
+        await Ui.Idle(150);
+        Check.Equal(Visibility.Collapsed, w.HeadsetScroll.ComputedHorizontalScrollBarVisibility, "no phantom HeadsetScroll horizontal scrollbar on Mix tab");
+
+        // Empty GamesPage hides both ScrollViewers so no phantom horizontal scrollbar renders under "No games yet".
+        w.ShowPage(w.TabGames);
+        w.PageGames.ShowGames([], []);
+        await Ui.Idle(150);
+        Check.Equal(Visibility.Collapsed, w.PageGames.Scroll.Visibility, "empty GamesPage collapses row ScrollViewer");
+        Check.Equal(Visibility.Collapsed, w.PageGames.HeadingsScroll.Visibility, "empty GamesPage collapses headings ScrollViewer");
+        Check.Equal(Visibility.Visible, w.PageGames.Empty.Visibility, "empty state visible");
     });
 
     // ---- P1 #1 & P1 #2: High Contrast brushes & Win10 DWM 20 -> 19 fallback -------------------

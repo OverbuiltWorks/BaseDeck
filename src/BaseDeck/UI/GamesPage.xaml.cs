@@ -65,8 +65,10 @@ public partial class GamesPage : UserControl
 
     internal void ShowGames(IReadOnlyList<GameProfile> games, IReadOnlyList<EqPreset> presets)
     {
-        Headings.Visibility = games.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var listVisibility = games.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        HeadingsScroll.Visibility = Scroll.Visibility = Headings.Visibility = listVisibility;
         Empty.Visibility = games.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (games.Count == 0) Scroll.ScrollToHorizontalOffset(0);
         _rows.Clear();
         Rows.Children.Clear();
         var sounds = Sounds(presets);

@@ -177,7 +177,16 @@ internal sealed class ReadOnlyHeadset : IDisposable
     }
 
     /// <summary>One-shot probe on system resume (especially for Poll == null headsets like Nova 5): disconnects immediately if the HID handle is stale.</summary>
-    public Task<bool> ProbeOnResumeAsync() => ReadAsync(all: true, disconnectOnSilence: true);
+    public async Task<bool> ProbeOnResumeAsync()
+    {
+        try { return await ReadAsync(all: true, disconnectOnSilence: true).ConfigureAwait(false); }
+        catch (System.IO.IOException)
+        {
+            if (!_cts.IsCancellationRequested) SignalDisconnect();
+            return false;
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { return false; }
+    }
 
     /// <summary>Ask for the status, and for everything else when told to or when the headset has just come on. True when the status was answered.</summary>
     public async Task<bool> ReadAsync(bool all, bool disconnectOnSilence = false)

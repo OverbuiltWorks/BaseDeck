@@ -59,13 +59,14 @@ public partial class MainWindow
         try { h = await Task.Run(() => finder.Open(model)); }
         catch (StationUnavailableException e)
         {
+            if (_exiting || _paused) return true;
             _wasAbsent = _cantOpen = true;
             ShowModelPage(model);
-            if (!_exiting) ShowDisconnected("Can't be read", e.Message);
+            ShowDisconnected("Can't be read", e.Message);
             return true;
         }
+        if (_exiting || _paused) { h?.Dispose(); return true; }
         if (h == null) { if (_shownModel == null) return false; ShowDisconnected("Not plugged in"); return true; } // gone since
-        if (_exiting || _paused) { h.Dispose(); return true; }
 
         _model = h;
         _cantOpen = false;
@@ -128,13 +129,17 @@ public partial class MainWindow
         if (!_exiting && _model == h) PageModel.Say(ok ? "Refreshed." : "No response from headset.");
     }
 
-    /// <summary>One-shot probe after resume for Poll == null headsets (e.g., Nova 5) so stale HID handles recover without stalling.</summary>
+    /// <summary>One-shot probe after S0ix resume so stale HID handles recover immediately.</summary>
     internal async Task<bool> ProbeModelOnResumeAsync(ReadOnlyHeadset h)
     {
-        if (_exiting || _model != h) return false;
-        bool ok = await h.ProbeOnResumeAsync();
-        if (!_exiting && _model == h) ShowModel();
-        return ok;
+        if (_exiting || _paused || _model != h) return false;
+        try
+        {
+            bool ok = await h.ProbeOnResumeAsync();
+            if (!_exiting && !_paused && _model == h) ShowModel();
+            return ok;
+        }
+        catch (Exception e) { LogUnlessGone(e); return false; }
     }
 
     private void LeaveModel()

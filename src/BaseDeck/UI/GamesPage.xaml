@@ -29,6 +29,15 @@
 
       <!-- The columns are set in code, the same for the headings and the rows. -->
       <ScrollViewer x:Name="HeadingsScroll" Grid.Row="2" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" Focusable="False">
+        <ScrollViewer.Style>
+          <Style TargetType="ScrollViewer">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding ComputedVerticalScrollBarVisibility, ElementName=Scroll}" Value="Visible">
+                <Setter Property="Margin" Value="0,0,10,0"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </ScrollViewer.Style>
         <Border MinWidth="778" Width="{Binding ViewportWidth, ElementName=Scroll}" Padding="0,2,12,4">
           <Grid x:Name="Headings"/>
         </Border>

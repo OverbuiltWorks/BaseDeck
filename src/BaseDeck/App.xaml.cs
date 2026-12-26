@@ -12,6 +12,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         if (AppEnv.Testing) return;
+        // Stay alive across pre-MainWindow dialogs (single-instance prompt, Store backup prompt, installer dialogs).
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
         // Anything that starts like this is a demo, also a misspelt one: it must never open the real headset.
         var demo = e.Args.FirstOrDefault(a => a.StartsWith("--demo", StringComparison.OrdinalIgnoreCase));
         if (demo != null) AppEnv.UseDemo();
@@ -73,7 +75,10 @@ public partial class App : Application
         }
         Install.EarlierApp.TakeOverAtFirstStart();
         if (Install.StorePackage.Running) OfferSavedCopy();
-        new UI.MainWindow(AppEnv.Demo ? AppServices.Simulated(headset) : AppServices.Real()).Show();
+        var main = new UI.MainWindow(AppEnv.Demo ? AppServices.Simulated(headset) : AppServices.Real());
+        MainWindow = main;
+        ShutdownMode = ShutdownMode.OnMainWindowClose;
+        main.Show();
         base.OnStartup(e);
     }
 

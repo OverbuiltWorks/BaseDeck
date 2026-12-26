@@ -90,7 +90,7 @@ internal sealed class WinRtStartupTask(string taskId) : IStartupTask
                 switch (Number(info, InfoGetStatus))
                 {
                     case 1: return;
-                    case 2: throw new IOException("Windows cancelled it.");
+                    case 2: throw new IOException("Windows canceled it.");
                     case 3: Check(Number(info, InfoGetErrorCode)); throw new IOException("Windows reported an error.");
                 }
                 if (clock.Elapsed > TimeSpan.FromSeconds(10)) throw new IOException("Windows didn't answer.");

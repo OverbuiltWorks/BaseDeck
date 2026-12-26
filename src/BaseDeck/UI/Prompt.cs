@@ -29,8 +29,7 @@ internal static class Prompt
             MessageBox.Show(message, title, MessageBoxButton.OK, warning ? MessageBoxImage.Warning : MessageBoxImage.Information);
             return;
         }
-        var d = new MessageDialog(title, message, "OK", cancelLabel: null, primaryDefault: true, warning: warning);
-        Show(d);
+        ShowStandalone(() => new MessageDialog(title, message, "OK", cancelLabel: null, primaryDefault: true, warning: warning));
     }
 
     /// <summary>Dark-themed standalone confirmation dialog (Enter/Esc cancels safely).</summary>
@@ -38,8 +37,28 @@ internal static class Prompt
     {
         if (Application.Current == null)
             return MessageBox.Show(message, title, MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
-        var d = new MessageDialog(title, message, okLabel, cancelLabel, primaryDefault: false, warning: false);
-        return Show(d) == true;
+        return ShowStandalone(() => new MessageDialog(title, message, okLabel, cancelLabel, primaryDefault: false, warning: false)) == true;
+    }
+
+    /// <summary>Shows a dialog before MainWindow exists without letting WPF assign it as MainWindow and shut down the app on close.</summary>
+    private static bool? ShowStandalone(Func<Window> create)
+    {
+        var app = Application.Current;
+        bool hadMain = app?.MainWindow != null;
+        var prevMode = app?.ShutdownMode ?? ShutdownMode.OnExplicitShutdown;
+        bool guard = app != null && !hadMain && prevMode != ShutdownMode.OnExplicitShutdown;
+        if (guard) app!.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        Window? d = null;
+        try
+        {
+            d = create();
+            return Show(d);
+        }
+        finally
+        {
+            if (app != null && !hadMain && ReferenceEquals(app.MainWindow, d)) app.MainWindow = null;
+            if (guard) app!.ShutdownMode = prevMode;
+        }
     }
 
     /// <summary>What the two have in common. The first button is the one that does something.</summary>

@@ -481,6 +481,7 @@ internal static class SpatialTests
         {
             const string locked = "Windows doesn't let other apps change this on your PC.";
             Check.Equal(locked, await Why(new() { Result = 1 }));
+            Check.Equal("Windows says the license for it has run out.", await Why(new() { Result = 2 }));
             Check.Equal(locked, await Why(new() { Answer = denied }));
             Check.Equal(locked, await Why(new() { State = 3, Error = denied }));
             Check.Equal("Windows says it isn't set up for this headset.", await Why(new() { Result = 3 }));

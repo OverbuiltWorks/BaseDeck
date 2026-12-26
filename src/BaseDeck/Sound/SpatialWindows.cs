@@ -47,7 +47,7 @@ internal sealed class WindowsSpatialSound(Func<ISpatialConfigurationStatics>? st
             return new(false, status switch
             {
                 1 => "Windows doesn't let other apps change this on your PC.",
-                2 => "Windows says the licence for it has run out.",
+                2 => "Windows says the license for it has run out.",
                 3 => "Windows says it isn't set up for this headset.",
                 4 => "Windows says the headset doesn't support it.",
                 Unanswered => "Windows didn't answer.",

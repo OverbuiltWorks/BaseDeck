@@ -415,8 +415,20 @@ public partial class MainWindow
         ShowGame();
     }
 
+    /// <summary>Snapshot of what a teardown restores from an active game session, so async pause can finish cleanup after ShowDisconnected.</summary>
+    private sealed record GameRestore(
+        GameSession Session,
+        GameSession.OwnEq? OwnEq,
+        bool ClearNoise,
+        bool ClearSidetone,
+        GameProfile? Playing,
+        bool KeptAfterGame,
+        bool ByHand,
+        (EqMoment Eq, int Slot)? Hand,
+        Func<NovaProDevice, CancellationToken, Task> Send);
+
     /// <summary>For closing and sleep: what has to be sent to put the user's own settings back, or null.</summary>
-    private Func<NovaProDevice, CancellationToken, Task>? BackFromGame()
+    private GameRestore? BackFromGame()
     {
         if (_session is not { } s) return null;
         var eq = s.Live ? s.Eq : null;
@@ -424,25 +436,32 @@ public partial class MainWindow
         if (eq == null && noise == null && sidetone == null) return null;
         if (eq?.Unsaved == true) _saves.Changed(Clock);
         bool curve = s.CurveWritten || _eqDebounce.IsEnabled || _applyingEq;
-        return async (d, ct) =>
-        {
-            if (eq != null && curve) await d.SetCustomEqAsync(eq.Gains, ct);
-            if (eq != null && (!curve || eq.Slot != StationProtocol.CustomSlot)) await d.SelectEqPresetAsync(eq.Slot, ct);
-            if (noise is int n) await d.SetNoiseModeAsync((NoiseMode)n, ct);
-            if (sidetone is int t) await d.SetSidetoneAsync(t, ct);
-        };
+        var hand = eq != null && s.ByHand ? s.Hand ?? (Moment, SlotNow) : ((EqMoment, int)?)null;
+        return new(
+            s, eq,
+            ClearNoise: s.Noise.ByHand || noise != null,
+            ClearSidetone: s.Sidetone.ByHand || sidetone != null,
+            _playing, _keptAfterGame, s.ByHand, hand,
+            async (d, ct) =>
+            {
+                if (eq != null && curve) await d.SetCustomEqAsync(eq.Gains, ct);
+                if (eq != null && (!curve || eq.Slot != StationProtocol.CustomSlot)) await d.SelectEqPresetAsync(eq.Slot, ct);
+                if (noise is int n) await d.SetNoiseModeAsync((NoiseMode)n, ct);
+                if (sidetone is int t) await d.SetSidetoneAsync(t, ct);
+            });
     }
 
     // Busy: it is just being sent.
     private bool CanPutBack(GameSession.Held h) => _headsetOn && h is { Before: not null, ByHand: false } && (h.Sent != null || _gameBusy);
 
     /// <summary>That was sent. A headset that is off gets its settings back when it is on again.</summary>
-    private void GameIsBack()
+    private void GameIsBack(GameRestore restore)
     {
-        if (_session is not { } s) return;
-        if (s is { Live: true, Eq: { } own })
+        if (_session != restore.Session) return;
+        var s = restore.Session;
+        if (restore.OwnEq is { } own && s.Eq != null)
         {
-            if (!_exiting) OfferMade();
+            if (!_exiting) OfferMade(restore.Playing, restore.KeptAfterGame, restore.ByHand, restore.Hand);
             if (_exiting) UseOwnHistory(); else ShowOwn(own);
             if (_settings.EqBeforeBlindTest != null) // the comparison began with the game's sound
             {
@@ -450,14 +469,16 @@ public partial class MainWindow
                 _settings.Save();
             }
             s.Eq = null;
+            s.Hand = null;
             s.CurveWritten = s.ByHand = s.Sending = false;
         }
-        if (s.Noise.ByHand || CanPutBack(s.Noise)) s.Noise.Clear();
-        if (s.Sidetone.ByHand || CanPutBack(s.Sidetone)) s.Sidetone.Clear();
+        if (restore.ClearNoise || s.Noise.ByHand || CanPutBack(s.Noise)) s.Noise.Clear();
+        if (restore.ClearSidetone || s.Sidetone.ByHand || CanPutBack(s.Sidetone)) s.Sidetone.Clear();
         s.Save();
         if (s.Empty) _session = null;
         _eqPlaying = null;
         _playing = null;
+        ShowGame();
     }
 
     // ---- Changes by hand: whose are they -----------------------------------------------------------
@@ -517,8 +538,13 @@ public partial class MainWindow
     /// <summary>The user's own sound, or another game's, is about to replace a curve that was made during a game. It exists nowhere else, so offer to keep it.</summary>
     private void OfferMade()
     {
-        if (_playing is not { } g || _keptAfterGame || _session is not { Eq: not null, ByHand: true } s) return;
-        var (eq, slot) = s.Hand ?? (Moment, SlotNow);
+        if (_session is not { Eq: not null, ByHand: true } s) return;
+        OfferMade(_playing, _keptAfterGame, true, s.Hand ?? (Moment, SlotNow));
+    }
+
+    private void OfferMade(GameProfile? playing, bool keptAfterGame, bool byHand, (EqMoment Eq, int Slot)? hand)
+    {
+        if (playing is not { } g || keptAfterGame || !byHand || hand is not var (eq, slot)) return;
         if (slot != StationProtocol.CustomSlot || eq.Gains.All(x => x == 0) || (eq.Preset is { } p && eq.Title == p.Name)) return; // easily chosen again
         _settings.MadeInGame = new(g.Path, (double[])eq.Gains.Clone());
         _settings.Save();

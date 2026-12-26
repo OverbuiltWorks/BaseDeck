@@ -875,9 +875,13 @@ public partial class MainWindow
             await ResumeAsync(settleMs, PauseReason.Sleep);
             return;
         }
-        // Modern Standby S0ix can wake without a preceding suspend: probe stale handles or Poll == null headsets (e.g., Nova 5).
-        if (_model is { } m && m.Model.Family.Poll == null) await ProbeModelOnResumeAsync(m);
-        else if (_dev is { } d) await d.ProbeOnResumeAsync();
+        // Modern Standby S0ix can wake without a preceding suspend: probe any active headset or base station handle immediately.
+        try
+        {
+            if (_model is { } m) await ProbeModelOnResumeAsync(m);
+            else if (_dev is { } d) await d.ProbeOnResumeAsync();
+        }
+        catch (Exception e) { LogUnlessGone(e); }
     }
 
     private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
@@ -892,7 +896,7 @@ public partial class MainWindow
 
     private sealed record TeardownPlan(
         bool GiveMixDial,
-        Func<NovaProDevice, CancellationToken, Task>? Back,
+        GameRestore? Back,
         AppSettings.EqBefore? Tried,
         double[]? Eq,
         bool Comparing,
@@ -941,7 +945,7 @@ public partial class MainWindow
             if (plan.GiveMixDial) await dev.SetDialAsync(false, ct).ConfigureAwait(false);
             if (plan.HasWrite)
             {
-                if (plan.Back != null) await plan.Back(dev, ct).ConfigureAwait(false);
+                if (plan.Back != null) await plan.Back.Send(dev, ct).ConfigureAwait(false);
                 if (plan.Tried != null)
                 {
                     await dev.SetCustomEqAsync(plan.Tried.Gains!, ct).ConfigureAwait(false);
@@ -973,7 +977,7 @@ public partial class MainWindow
         if (result.WroteOk)
         {
             KeepComparing();
-            if (plan.Back != null) GameIsBack();
+            if (plan.Back != null) GameIsBack(plan.Back);
             if (plan.Save) SavedInGame();
             if (!_blindTest && (plan.Tried != null || plan.Eq != null || plan.GameEq) && _settings.EqBeforeBlindTest != null)
             {

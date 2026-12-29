@@ -59,8 +59,10 @@ internal sealed class VoiceEngine(IVoiceDevices devices) : IDisposable
     /// <summary>From switching on to switching off, on a thread of its own. After End() it reports nothing any more.</summary>
     private sealed class Run(VoiceEngine owner, IVoiceDevices devices, string? microphoneId, string? outputId, VoiceSettings settings)
     {
+        private readonly object _signalLock = new();
         private readonly ManualResetEvent _end = new(false);
         private readonly AutoResetEvent _wake = new(false);
+        private bool _handlesDisposed;
         private volatile VoiceSettings _settings = settings;
         private volatile VoiceChain? _chain;
         private volatile VoicePipe? _pipe;
@@ -76,14 +78,34 @@ internal sealed class VoiceEngine(IVoiceDevices devices) : IDisposable
         /// <param name="after">The one before closes its devices first.</param>
         public void Begin(Run? after)
         {
-            _thread = new Thread(() => { after?.Wait(3000); after = null; Loop(); }) { IsBackground = true, Name = "Voice" };
+            _thread = new Thread(() =>
+            {
+                try
+                {
+                    after?.Wait(3000);
+                    after = null;
+                    Loop();
+                }
+                finally { DisposeHandles(); }
+            }) { IsBackground = true, Name = "Voice" };
             _thread.Start();
         }
 
         public void Use(VoiceSettings s) { _settings = s; if (_chain is { } c) c.Settings = s; }
-        public void Wake() => _wake.Set();
-        public void End() { _ended = true; _end.Set(); }
+        public void Wake() { lock (_signalLock) if (!_handlesDisposed) _wake.Set(); }
+        public void End() { _ended = true; lock (_signalLock) if (!_handlesDisposed) _end.Set(); }
         public void Wait(int ms) => _thread?.Join(ms);
+
+        private void DisposeHandles()
+        {
+            lock (_signalLock)
+            {
+                if (_handlesDisposed) return;
+                _handlesDisposed = true;
+                _end.Dispose();
+                _wake.Dispose();
+            }
+        }
 
         private void Loop()
         {

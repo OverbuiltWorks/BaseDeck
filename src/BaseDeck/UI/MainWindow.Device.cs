@@ -640,22 +640,20 @@ public partial class MainWindow
                 RefreshSoon();
                 break;
             case StationProtocol.Noise when r[2] <= 2:
-                _loading = true;
-                NoiseButton((NoiseMode)r[2]).IsChecked = true;
-                _loading = false;
+                WhileLoading(() => NoiseButton((NoiseMode)r[2]).IsChecked = true);
                 _hs.Noise = (NoiseMode)r[2];
                 if (_headsetSettled) SetByHandInGame(_session?.Noise, r[2]);
                 PublishHeadset();
                 break;
             case StationProtocol.Transparency when r[2] is >= 1 and <= 10:
-                _loading = true;
-                TrSlider.Value = r[2];
-                _loading = false;
+                WhileLoading(() => TrSlider.Value = r[2]);
                 _hs.Transparency = r[2];
                 PublishHeadset();
                 break;
         }
     }
+
+    private bool _refreshing, _refreshAgain;
 
     /// <summary>One full reading after a burst of events, and never one from before our own last write.</summary>
     private async void RefreshSoon(int ms = 250)
@@ -680,24 +678,34 @@ public partial class MainWindow
 
     private async Task RefreshStateAsync()
     {
-        var dev = _dev;
-        if (_exiting || dev == null) return;
+        if (_refreshing) { _refreshAgain = true; return; }
+        _refreshing = true;
         try
         {
-            int seq = _writeSeq;
-            bool readOnly = dev.ReadOnlyReason != null;
-            var s = await dev.ReadStateAsync();
-            if (_exiting || _dev != dev || !s.Responding) return;
-            if (seq != _writeSeq) { RefreshSoon(); return; }
-            if (dev.ReadOnlyReason == null) _backup = HeadsetBackup.Keep(dev.ProductId, s, _backup) ?? _backup; // fills in what the headset couldn't tell while off
-            ShowState(s);
-            ShowBackup();
-            ShowModelNotice(dev, s);
-            _ = LookAtScreenAsync(); // this reading may have been the one that allows writing again
-            if (readOnly && dev.ReadOnlyReason == null) await SettleDialAsync(s.SonarModeOn);
-            await EndBlindTestAsync(); // if that failed before
+            do
+            {
+                _refreshAgain = false;
+                var dev = _dev;
+                if (_exiting || dev == null) return;
+                try
+                {
+                    int seq = _writeSeq;
+                    bool readOnly = dev.ReadOnlyReason != null;
+                    var s = await dev.ReadStateAsync();
+                    if (_exiting || _dev != dev || !s.Responding) return;
+                    if (seq != _writeSeq) { RefreshSoon(); return; }
+                    if (dev.ReadOnlyReason == null) _backup = HeadsetBackup.Keep(dev.ProductId, s, _backup) ?? _backup; // fills in what the headset couldn't tell while off
+                    ShowState(s);
+                    ShowBackup();
+                    ShowModelNotice(dev, s);
+                    _ = LookAtScreenAsync(); // this reading may have been the one that allows writing again
+                    if (readOnly && dev.ReadOnlyReason == null) await SettleDialAsync(s.SonarModeOn);
+                    await EndBlindTestAsync(); // if that failed before
+                }
+                catch (Exception e) { LogUnlessGone(e); }
+            } while (_refreshAgain && !_exiting);
         }
-        catch (Exception e) { LogUnlessGone(e); }
+        finally { _refreshing = false; }
     }
 
     // ---- Writing ------------------------------------------------------------------------------
@@ -812,8 +820,9 @@ public partial class MainWindow
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == WM_POWERBROADCAST) HandlePowerBroadcast(wParam.ToInt32());
-        else if (msg == WM_DEVICECHANGE) HandleDeviceChange(wParam.ToInt32());
+        int code = unchecked((int)wParam.ToInt64());
+        if (msg == WM_POWERBROADCAST) HandlePowerBroadcast(code);
+        else if (msg == WM_DEVICECHANGE) HandleDeviceChange(code);
         return IntPtr.Zero;
     }
 

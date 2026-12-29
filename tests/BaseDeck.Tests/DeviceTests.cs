@@ -365,4 +365,79 @@ internal static class DeviceTests
         await Check.ThrowsAsync<System.IO.IOException>(d2.BlackScreenAsync, "unplug stops retries");
         Check.Equal(1, ch2.FeatureCalls, "no retries after disconnect");
     }
+
+    [Test] static async Task SetCustomEqIsAtomicUnderConcurrentWrites()
+    {
+        var sim = new SimulatedStation { WriteMs = 15 };
+        using var d = sim.Open();
+        await d.ReadStateAsync();
+        sim.Written.Clear();
+
+        double[] curve = [2, 1, 0, -1, -2, 0, 1, 2, 1, 0];
+        await Task.WhenAll(
+            d.SetCustomEqAsync(curve),
+            d.SetStationVolumeAsync(20),
+            d.SelectEqPresetAsync(0),
+            d.SetCustomEqAsync(curve),
+            d.SetStationVolumeAsync(24),
+            d.SetGainAsync(false));
+
+        var writes = sim.Written.ToArray();
+        int customWrites = 0;
+        for (int i = 0; i < writes.Length; i++)
+        {
+            if (writes[i].Payload[0] == StationProtocol.EqSlot && writes[i].Payload[1] == StationProtocol.CustomSlot)
+            {
+                customWrites++;
+                Check.True(i + 1 < writes.Length && writes[i + 1].Payload[0] == StationProtocol.EqBands,
+                    $"EqSlot(Custom) at index {i} was interleaved before EqBands (next opcode: {(i + 1 < writes.Length ? writes[i + 1].Payload[0].ToString("X2") : "none")})");
+            }
+        }
+        Check.Equal(2, customWrites, "both SetCustomEqAsync calls ran atomically");
+    }
+
+    [Test] static async Task ThrowingEventSubscriberDoesNotDropHidConnection()
+    {
+        // 1. NovaProDevice.EventReceived throwing subscriber must not kill ReadLoop or trigger Disconnected.
+        var sim = new SimulatedStation();
+        using (var d = sim.Open())
+        {
+            await d.ReadStateAsync();
+            int disconnects = 0, received = 0;
+            d.Disconnected += () => Interlocked.Increment(ref disconnects);
+            d.EventReceived += _ => throw new InvalidOperationException("boom in EventReceived");
+            d.EventReceived += _ => Interlocked.Increment(ref received);
+            sim.Push(StationProtocol.Noise, 2);
+            sim.Push(StationProtocol.Noise, 1);
+            await Check.Eventually(() => Volatile.Read(ref received) == 0 && (d.ReadStationAsync().Result != null), "still responsive after throwing subscriber", 3000);
+            Check.Equal(0, Volatile.Read(ref disconnects), "NovaProDevice stayed connected");
+            // Even a subsequent event still arrives on the live read loop.
+            int afterCount = 0;
+            var sim2 = new SimulatedStation();
+            using var d2 = sim2.Open();
+            await d2.ReadStateAsync();
+            int disc2 = 0;
+            d2.Disconnected += () => Interlocked.Increment(ref disc2);
+            d2.EventReceived += _ => { if (Interlocked.Increment(ref afterCount) == 1) throw new InvalidOperationException("first throws"); };
+            sim2.Push(StationProtocol.Noise, 2);
+            sim2.Push(StationProtocol.Noise, 1);
+            await Check.Eventually(() => Volatile.Read(ref afterCount) == 2, "ReadLoop kept delivering events after subscriber threw", 3000);
+            Check.Equal(0, Volatile.Read(ref disc2), "no disconnect on subscriber exception");
+        }
+
+        // 2. ReadOnlyHeadset.Changed throwing subscriber must not drop ListenAsync or trigger Disconnected.
+        var simHeadset = BaseDeck.Device.Models.SimulatedHeadset.Demo("nova7");
+        var bus = new BaseDeck.Device.Models.SimulatedBus(simHeadset);
+        using (var h = new BaseDeck.Device.Models.HeadsetFinder(bus).Open(simHeadset.Model)!)
+        {
+            int disc = 0, changes = 0;
+            h.Disconnected += () => Interlocked.Increment(ref disc);
+            h.Changed += () => { if (Interlocked.Increment(ref changes) == 1) throw new InvalidOperationException("first Changed throws"); };
+            Check.True(await h.StartAsync(), "initial read succeeded");
+            simHeadset.Push(0xB7, 2); // battery event -> Changed fires again
+            await Check.Eventually(() => Volatile.Read(ref changes) >= 2, "ReadOnlyHeadset kept receiving after Changed threw", 3000);
+            Check.True(!h.Gone && Volatile.Read(ref disc) == 0, "ReadOnlyHeadset stayed connected");
+        }
+        if (System.IO.File.Exists(ErrorLog.FilePath)) System.IO.File.Delete(ErrorLog.FilePath);
+    }
 }

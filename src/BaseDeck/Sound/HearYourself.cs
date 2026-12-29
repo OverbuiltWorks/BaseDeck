@@ -15,14 +15,18 @@ internal sealed class HearYourself(IVoiceDevices devices) : IDisposable
 
     private sealed class Job
     {
+        private readonly object _endLock = new();
+        private bool _disposed;
         public readonly ManualResetEvent End = new(false);
         public volatile bool Ended;
         public Thread? Thread;
-        public void Stop() { Ended = true; End.Set(); }
+        public void Stop() { Ended = true; lock (_endLock) if (!_disposed) End.Set(); }
+        public void DisposeEnd() { lock (_endLock) { if (_disposed) return; _disposed = true; End.Dispose(); } }
     }
 
     private readonly object _lock = new();
     private Job? _job;
+    private Thread? _lastThread;
     private float[]? _before, _after;
     private VoiceSettings? _madeWith;
     private float _peakBefore;
@@ -139,8 +143,16 @@ internal sealed class HearYourself(IVoiceDevices devices) : IDisposable
 
     public void Dispose()
     {
-        var thread = _job?.Thread;
-        Forget();
+        Thread? thread;
+        lock (_lock)
+        {
+            thread = _lastThread;
+            _lastThread = null;
+            _job?.Stop();
+            _job = null;
+            (_before, _after, _madeWith, Problem, NoHeadset) = (null, null, null, null, false);
+            State = TestState.Empty;
+        }
         thread?.Join(1000);
     }
 
@@ -166,31 +178,32 @@ internal sealed class HearYourself(IVoiceDevices devices) : IDisposable
     private void Begin(TestState state, Action<Job> work)
     {
         var job = new Job();
-        Thread? before;
         lock (_lock)
         {
-            before = _job?.Thread;
+            var before = _lastThread;
             _job?.Stop();
             _job = job;
             (State, Problem, NoHeadset, _done) = (state, null, false, 0);
+            job.Thread = new Thread(() =>
+            {
+                try
+                {
+                    before?.Join(3000);
+                    if (!job.Ended) work(job);
+                    else Finish(job, _before != null ? TestState.Ready : TestState.Empty);
+                }
+                catch (Exception e)
+                {
+                    var problem = (e as SoundDeviceException)?.Problem switch { SoundProblem.Blocked => VoiceState.Blocked, SoundProblem.InUse => VoiceState.InUse, SoundProblem.Gone => VoiceState.NoMicrophone, _ => VoiceState.Trouble };
+                    if (state != TestState.Recording) { problem = VoiceState.Trouble; NoHeadset = true; }
+                    if (problem == VoiceState.Trouble) App.Log(e);
+                    Finish(job, _before != null ? TestState.Ready : TestState.Empty, problem);
+                }
+                finally { job.DisposeEnd(); }
+            }) { IsBackground = true, Name = "Hear yourself" };
+            _lastThread = job.Thread;
+            job.Thread.Start();
         }
-        job.Thread = new Thread(() =>
-        {
-            try
-            {
-                before?.Join(3000);
-                if (!job.Ended) work(job);
-                else Finish(job, _before != null ? TestState.Ready : TestState.Empty);
-            }
-            catch (Exception e)
-            {
-                var problem = (e as SoundDeviceException)?.Problem switch { SoundProblem.Blocked => VoiceState.Blocked, SoundProblem.InUse => VoiceState.InUse, SoundProblem.Gone => VoiceState.NoMicrophone, _ => VoiceState.Trouble };
-                if (state != TestState.Recording) { problem = VoiceState.Trouble; NoHeadset = true; }
-                if (problem == VoiceState.Trouble) App.Log(e);
-                Finish(job, _before != null ? TestState.Ready : TestState.Empty, problem);
-            }
-        }) { IsBackground = true, Name = "Hear yourself" };
-        job.Thread.Start();
         Changed?.Invoke();
     }
 

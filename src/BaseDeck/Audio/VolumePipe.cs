@@ -34,6 +34,7 @@ internal sealed class VolumePipe : IDisposable
     private readonly string _name;
     private readonly Action<PipeCommand, Action<string>, Action> _onCommand;
     private readonly CancellationTokenSource _cts = new();
+    private int _ctsRefs = 2; // Dispose() + AcceptLoop(); each Serve() adds 1
     private readonly List<Client> _clients = new();
     private readonly Dictionary<string, string> _latest = new();
 
@@ -44,6 +45,8 @@ internal sealed class VolumePipe : IDisposable
         _onCommand = onCommand;
         _ = Task.Run(AcceptLoop);
     }
+
+    private void ReleaseCts() { if (Interlocked.Decrement(ref _ctsRefs) == 0) _cts.Dispose(); }
 
     /// <summary>Send a new snapshot of one message type to every client (latest wins per type and client).</summary>
     public void Publish(string type, string json)
@@ -61,36 +64,42 @@ internal sealed class VolumePipe : IDisposable
 
     private async Task AcceptLoop()
     {
-        bool reported = false;
-        while (!_cts.IsCancellationRequested)
+        try
         {
-            NamedPipeServerStream? s = null;
-            try
+            bool reported = false;
+            while (!_cts.IsCancellationRequested)
             {
-                s = new NamedPipeServerStream(_name, PipeDirection.InOut, MaxClients,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 4096, 4096);
-                await s.WaitForConnectionAsync(_cts.Token).ConfigureAwait(false);
-                reported = false;
-                _ = Serve(s);
-            }
-            catch (OperationCanceledException) { s?.Dispose(); break; }
-            catch (Exception e)
-            {
-                s?.Dispose();
-                // Another Windows user's BaseDeck has the pipe, or all connections are taken: keep trying, say so once.
-                if (!reported) { reported = true; App.Log(e); }
-                try { await Task.Delay(1000, _cts.Token).ConfigureAwait(false); }
-                catch (OperationCanceledException) { break; }
+                NamedPipeServerStream? s = null;
+                try
+                {
+                    s = new NamedPipeServerStream(_name, PipeDirection.InOut, MaxClients,
+                        PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 4096, 4096);
+                    await s.WaitForConnectionAsync(_cts.Token).ConfigureAwait(false);
+                    reported = false;
+                    Interlocked.Increment(ref _ctsRefs);
+                    _ = Serve(s);
+                }
+                catch (OperationCanceledException) { s?.Dispose(); break; }
+                catch (Exception e)
+                {
+                    s?.Dispose();
+                    // Another Windows user's BaseDeck has the pipe, or all connections are taken: keep trying, say so once.
+                    if (!reported) { reported = true; App.Log(e); }
+                    try { await Task.Delay(1000, _cts.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { break; }
+                }
             }
         }
+        finally { ReleaseCts(); }
     }
 
     private async Task Serve(NamedPipeServerStream s)
     {
-        var c = new Client(s, _cts.Token);
-        lock (_clients) _clients.Add(c);
+        Client? c = null;
         try
         {
+            c = new Client(s, _cts.Token);
+            lock (_clients) _clients.Add(c);
             SendLatest(c, Types);
             var buf = new byte[1024];
             using var line = new MemoryStream();
@@ -119,8 +128,13 @@ internal sealed class VolumePipe : IDisposable
         catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException) { }
         finally
         {
-            lock (_clients) _clients.Remove(c);
-            c.Dispose();
+            if (c != null)
+            {
+                lock (_clients) _clients.Remove(c);
+                c.Dispose();
+            }
+            else s.Dispose();
+            ReleaseCts();
         }
     }
 
@@ -147,10 +161,14 @@ internal sealed class VolumePipe : IDisposable
     private void Run(Client c, PipeCommand cmd) =>
         _onCommand(cmd, json => c.Send("headset", json), () => { if (c.Done() is { } next) Run(c, next); });
 
+    private int _disposed;
+
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _cts.Cancel();
         lock (_clients) { foreach (var c in _clients) c.Dispose(); _clients.Clear(); }
+        ReleaseCts();
     }
 
     /// <summary>One connection: a send loop that writes the newest pending snapshot of each type, in arrival order.</summary>
@@ -207,7 +225,7 @@ internal sealed class VolumePipe : IDisposable
                 int i = _pending.FindIndex(p => p.Type == type);
                 if (i >= 0) _pending[i] = (type, json); else _pending.Add((type, json));
             }
-            try { _signal.Release(); } catch (SemaphoreFullException) { }
+            try { _signal.Release(); } catch (Exception e) when (e is SemaphoreFullException or ObjectDisposedException) { }
         }
 
         private async Task SendLoop()
@@ -235,6 +253,7 @@ internal sealed class VolumePipe : IDisposable
             finally
             {
                 Dispose();
+                _signal.Dispose();
                 _cts.Dispose();
             }
         }
@@ -244,7 +263,7 @@ internal sealed class VolumePipe : IDisposable
             if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             _closed = true;
             try { _cts.Cancel(); } catch { }
-            try { _signal.Release(); } catch (SemaphoreFullException) { }
+            try { _signal.Release(); } catch (Exception e) when (e is SemaphoreFullException or ObjectDisposedException) { }
             try { _s.Dispose(); } catch { }
         }
     }

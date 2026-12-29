@@ -76,7 +76,9 @@ namespace BaseDeck.SetupFile
             using (BinaryReader r = Open(packed))
             {
                 int count = r.ReadInt32();
-                long total = Math.Max(1, r.ReadInt64()), done = 0;
+                long rawTotal = r.ReadInt64();
+                if (count < 0 || rawTotal < 0) throw new InvalidDataException("The data is damaged.");
+                long total = Math.Max(1, rawTotal), done = 0;
                 if (start != null) start(total);
                 HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 Directory.CreateDirectory(root);
@@ -86,6 +88,7 @@ namespace BaseDeck.SetupFile
                     string path = SafePath(root, r.ReadString());
                     if (!seen.Add(path)) throw new InvalidDataException("A file is there twice.");
                     long left = r.ReadInt64();
+                    if (left < 0) throw new InvalidDataException("The data is damaged.");
                     Directory.CreateDirectory(Path.GetDirectoryName(path));
                     using (FileStream f = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
                     {

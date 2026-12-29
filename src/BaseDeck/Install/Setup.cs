@@ -64,15 +64,15 @@ internal sealed record SetupPlaces(string Programs, string StartMenu, string Dat
 }
 
 /// <summary>What the user can choose when installing.</summary>
-internal sealed record SetupChoices(string Programs, bool StartMenu, bool Desktop, bool WithWindows)
+internal sealed record SetupChoices(string Programs, bool StartMenu, bool Desktop, bool WithWindows, bool Launch = false)
 {
-    /// <summary>As it is now, so that an update changes nothing. The first time: only the Start menu.</summary>
+    /// <summary>As it is now, so that an update changes nothing. The first time: Desktop shortcut checked; Start menu, startup, and launch unchecked.</summary>
     public static SetupChoices Now(SetupPlaces p)
     {
         bool installed = File.Exists(p.Exe) && p.Registry.Get(p.UninstallKey, "UninstallString") is string;
         // What the app under its earlier name had, this one gets too.
-        if (!installed && EarlierApp.Installed(p) is { } old) return Now(old) with { Programs = p.Programs, WithWindows = p.Registry.Get(Setup.RunKey, p.Id) is string || Now(old).WithWindows };
-        return new(p.Programs, !installed || File.Exists(p.Shortcut), ShellLink.LeadsTo(p.DesktopShortcut, p.Exe), p.Registry.Get(Setup.RunKey, p.Id) is string);
+        if (!installed && EarlierApp.Installed(p) is { } old) return Now(old) with { Programs = p.Programs, WithWindows = p.Registry.Get(Setup.RunKey, p.Id) is string || Now(old).WithWindows, Launch = false };
+        return new(p.Programs, installed && File.Exists(p.Shortcut), !installed || ShellLink.LeadsTo(p.DesktopShortcut, p.Exe), p.Registry.Get(Setup.RunKey, p.Id) is string, Launch: false);
     }
 }
 
@@ -282,7 +282,9 @@ internal static class Setup
         }
         r.DeleteKey(from.UninstallKey);
         // An entry that can't be deleted now does nothing without the program.
-        try { ShellLink.Delete(from.Shortcut); PutShortcut(from.DesktopShortcut, wanted: false, from, null); }
+        try { ShellLink.Delete(from.Shortcut); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
+        try { PutShortcut(from.DesktopShortcut, wanted: false, from, null); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
         if (!Directory.Exists(from.Target)) return [];
         try { RemoveEmptyFolders(from.Target); }
@@ -384,6 +386,7 @@ internal static class ShellLink
 
     public static void Delete(string file)
     {
+        if (!File.Exists(file)) return;
         File.Delete(file);
         Tell(SHCNE_DELETE, file);
     }

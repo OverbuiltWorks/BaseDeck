@@ -143,7 +143,8 @@ public sealed class NovaProDevice : IDisposable
         if (Interlocked.Exchange(ref _disconnected, 1) == 0)
         {
             CancelPending();
-            Disconnected?.Invoke();
+            try { Disconnected?.Invoke(); }
+            catch (Exception ex) { App.Log(ex); }
         }
     }
 
@@ -161,7 +162,11 @@ public sealed class NovaProDevice : IDisposable
                     if (_pending.TryRemove(r[1], out var tcs)) tcs.TrySetResult(r);
                     else _overdue.TryRemove(r[1], out _); // the late reply came while nobody was asking: dealt with
                 }
-                else EventReceived?.Invoke(r);
+                else
+                {
+                    try { EventReceived?.Invoke(r); }
+                    catch (Exception ex) { App.Log(ex); }
+                }
             }
         }
         catch (OperationCanceledException) { }
@@ -403,15 +408,14 @@ public sealed class NovaProDevice : IDisposable
 
     public static int BatteryPercent(byte level) => (int)Math.Round(Math.Clamp((int)level, 0, 8) * 100 / 8.0);
 
-    /// <summary>Write ten gains into the Custom slot and select it.</summary>
-    public async Task SetCustomEqAsync(IReadOnlyList<double> gains, CancellationToken ct = default)
+    /// <summary>Write ten gains into the Custom slot and select it atomically under one I/O lock.</summary>
+    public Task SetCustomEqAsync(IReadOnlyList<double> gains, CancellationToken ct = default)
     {
         if (gains.Count != HardwareEq.BandCount || !gains.All(double.IsFinite)) throw new ArgumentException("Ten finite gains expected.", nameof(gains));
         var p = new byte[1 + HardwareEq.BandCount];
         p[0] = StationProtocol.EqBands;
         for (int i = 0; i < HardwareEq.BandCount; i++) p[1 + i] = HardwareEq.Encode(gains[i]);
-        await SendAsync(ct, StationProtocol.EqSlot, StationProtocol.CustomSlot).ConfigureAwait(false);
-        await SendAsync(ct, p).ConfigureAwait(false);
+        return SendAllAsync(0, ct, [StationProtocol.EqSlot, StationProtocol.CustomSlot], p);
     }
 
     /// <summary>Persist current settings to the base station's flash. Go through <see cref="SaveSchedule"/>: flash wears.</summary>

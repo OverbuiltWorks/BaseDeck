@@ -126,6 +126,7 @@ public sealed partial class PresetLibrary
         name = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         if (p.Link != null) return ImportSonar(await FetchAsync(ShareLinkTarget(p.Link), handler, ct), name);
         name = NewName(name ?? p.Name ?? "Imported preset");
+        if (string.IsNullOrEmpty(name)) name = "Imported preset";
         return p.Gains != null ? SaveMine(UniqueMineName(name), p.Gains) : SaveMineParametric(name, ShareText.ToSonar(p.Bands!));
     }
 
@@ -156,7 +157,7 @@ public sealed partial class PresetLibrary
         return target;
     }
 
-    private static bool IsSteelSeries(Uri u) => u.Scheme == Uri.UriSchemeHttps && u.IsDefaultPort && u.Host.Equals(SteelSeriesCdnHost, StringComparison.OrdinalIgnoreCase);
+    private static bool IsSteelSeries(Uri u) => u.Scheme == Uri.UriSchemeHttps && u.IsDefaultPort && string.IsNullOrEmpty(u.UserInfo) && u.Host.Equals(SteelSeriesCdnHost, StringComparison.OrdinalIgnoreCase);
 
     private static async Task<string> FetchAsync(Uri address, HttpMessageHandler? handler, CancellationToken ct = default)
     {
@@ -192,7 +193,8 @@ public sealed partial class PresetLibrary
         var outer = payload["data"] as JsonObject;
         JsonNode data = outer?["data"] ?? outer ?? payload;
         string name = wanted ?? Text((payload["metadata"] as JsonObject)?["name"]) ?? Text(outer?["name"]) ?? Text(payload["name"]) ?? "Imported preset";
-        return SaveMineParametric(NewName(name), data);
+        string clean = NewName(name);
+        return SaveMineParametric(clean.Length > 0 ? clean : "Imported preset", data);
     });
 
     private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)

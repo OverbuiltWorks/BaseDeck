@@ -54,9 +54,13 @@ internal static class SetupCommands
             }
         }
         ReplaceEarlier(places, quiet);
-        if (!quiet || startAgain) Start(places, quiet);
+        if (ShouldLaunch(quiet, choices, startAgain)) Start(places, quiet);
+        else if (!quiet) UI.Prompt.Info($"BaseDeck {Version} is installed.", Title);
         return 0;
     }
+
+    internal static bool ShouldLaunch(bool quiet, SetupChoices? choices, bool startAgain) =>
+        (!quiet && choices?.Launch == true) || startAgain;
 
     private static void Start(SetupPlaces places, bool quiet)
     {
@@ -71,7 +75,7 @@ internal static class SetupCommands
         catch (System.ComponentModel.Win32Exception e)
         {
             App.Log(e);
-            if (!quiet) UI.Prompt.Info($"BaseDeck is installed, but Windows couldn't launch it: {e.Message}\n\nOpen it from the Start menu.", Title, warning: true);
+            if (!quiet) UI.Prompt.Info($"BaseDeck is installed, but Windows couldn't launch it: {e.Message}\n\nOpen it from your Desktop or Start menu shortcut.", Title, warning: true);
         }
     }
 

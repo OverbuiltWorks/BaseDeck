@@ -72,11 +72,12 @@ public partial class MainWindow
         (bool On, string? Note) now;
         try { now = await _services.StartAtSignIn.ReadAsync(); }
         catch (Exception ex) when (IsRefusal(ex)) { App.Log(ex); now = (false, "Windows didn't report whether BaseDeck starts at sign-in."); }
-        bool was = _loading;
-        _loading = true;
-        StartupCheck.IsChecked = now.On;
-        if (_welcome != null) _welcome.StartCheck.IsChecked = now.On;
-        _loading = was;
+        if (_exiting) return;
+        WhileLoading(() =>
+        {
+            StartupCheck.IsChecked = now.On;
+            if (_welcome != null) _welcome.StartCheck.IsChecked = now.On;
+        });
         _startsAtSignIn = now.On && now.Note == null;
         bool starts = now.On && now.Note?.StartsWith(Install.RunKeyStart.OffInTaskManager) != true;
         PageGames.StartsWithWindows = starts;
@@ -87,19 +88,18 @@ public partial class MainWindow
         if (now.Note?.StartsWith(Install.RunKeyStart.OtherCopy) != true) Notices.Remove("othercopy");
         else if (!_otherCopyIsFine)
             Notices.Show("othercopy", NoticeKind.Info, $"Windows is set to start a different copy of {AppEnv.Title} at sign-in (possibly an older version).",
-                ("Start this one instead", async () => { await _services.StartAtSignIn.SetAsync(true); await ShowStartupAsync(); }),
+                ("Start this one instead", () => _ = SetStartupAsync(true)),
                 ("Leave it", () => { _otherCopyIsFine = true; Notices.Remove("othercopy"); }));
         StartupNote.Visibility = now.Note?.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         bool retryable = now.Note != null && (now.Note.StartsWith(Install.RunKeyStart.OtherCopy) || now.Note.Contains("Click Retry"));
         StartupRetryBtn.Visibility = retryable ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private async void OnStartupRetry(object sender, RoutedEventArgs e)
+    private async Task SetStartupAsync(bool on)
     {
-        StartupRetryBtn.IsEnabled = false;
         try
         {
-            await _services.StartAtSignIn.SetAsync(true);
+            await _services.StartAtSignIn.SetAsync(on);
             Notices.Remove("startup");
         }
         catch (Exception ex) when (IsRefusal(ex))
@@ -107,24 +107,20 @@ public partial class MainWindow
             App.Log(ex);
             Notices.Show("startup", NoticeKind.Error, $"Windows didn't allow BaseDeck to change its startup setting: {ex.Message}", ("OK", () => Notices.Remove("startup")));
         }
-        finally { StartupRetryBtn.IsEnabled = true; }
         await ShowStartupAsync();
+    }
+
+    private async void OnStartupRetry(object sender, RoutedEventArgs e)
+    {
+        StartupRetryBtn.IsEnabled = false;
+        try { await SetStartupAsync(true); }
+        finally { StartupRetryBtn.IsEnabled = true; }
     }
 
     private async void OnStartupToggle(object sender, RoutedEventArgs e)
     {
         if (_loading || !IsLoaded) return;
-        try
-        {
-            await _services.StartAtSignIn.SetAsync(StartupCheck.IsChecked == true);
-            Notices.Remove("startup");
-        }
-        catch (Exception ex) when (IsRefusal(ex))
-        {
-            App.Log(ex);
-            Notices.Show("startup", NoticeKind.Error, $"Windows didn't allow BaseDeck to change its startup setting: {ex.Message}", ("OK", () => Notices.Remove("startup")));
-        }
-        await ShowStartupAsync();
+        await SetStartupAsync(StartupCheck.IsChecked == true);
     }
 
     private static bool IsRefusal(Exception e) => e is IOException or UnauthorizedAccessException or System.Security.SecurityException or COMException;

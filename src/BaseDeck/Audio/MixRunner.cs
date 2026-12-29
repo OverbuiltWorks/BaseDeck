@@ -67,8 +67,8 @@ internal sealed class Mixer : IDisposable
             if (_stop) return;
             change();
             _seq++;
+            _wake.Set();
         }
-        _wake.Set();
     }
 
     public void Move(int position) => Ask(() => _position = Math.Clamp(position, -100, 100));
@@ -87,8 +87,8 @@ internal sealed class Mixer : IDisposable
             if (s == MixSignal.Sessions) _rescan = true;
             else if (s == MixSignal.Lost) _lost = true;
             else if (s == MixSignal.Ducking) _fading = true;
+            _wake.Set();
         }
-        _wake.Set();
     }
 
     private void Run()
@@ -201,8 +201,13 @@ internal sealed class Mixer : IDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         AppDomain.CurrentDomain.UnhandledException -= OnCrash;
-        lock (_lock) _stop = true;
-        _wake.Set();
-        if (Thread.CurrentThread != _thread && !_thread.Join(3000)) App.Log("The mix didn't end in time; levels are put back at the next start.");
+        lock (_lock)
+        {
+            _stop = true;
+            _wake.Set();
+        }
+        if (Thread.CurrentThread == _thread) return;
+        if (_thread.Join(3000)) _wake.Dispose();
+        else App.Log("The mix didn't end in time; levels are put back at the next start.");
     }
 }

@@ -55,10 +55,7 @@ public partial class MainWindow
         // The user's presets are read anew after every change to them, so look for the same one, not the same object. It may have another name now.
         _current = m.Preset is { } then ? Again(then) : null;
         string title = _current != null && m.Title.StartsWith(m.Preset!.Name, StringComparison.Ordinal) ? _current.Name + m.Title[m.Preset.Name.Length..] : m.Title;
-        bool was = _loading;
-        _loading = true;
-        PresetList.SelectedItem = _current;
-        _loading = was;
+        WhileLoading(() => PresetList.SelectedItem = _current);
         SetGains(m.Gains, _current?.Parametric);
         ShowPresetHeader(_current, title);
     }

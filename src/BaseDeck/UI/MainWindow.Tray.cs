@@ -10,6 +10,7 @@ public partial class MainWindow
     private readonly BatteryAlert _batteryAlert = new();
     private bool _flyoutWasOpen;
     private DispatcherTimer? _trayClickTimer;
+    private System.Drawing.Font? _trayBoldFont;
 
     private void CreateTray()
     {
@@ -115,7 +116,12 @@ public partial class MainWindow
         }
 
         var open = Add("Open BaseDeck", false, true, ShowFromTray);
-        open.Font = new System.Drawing.Font(open.Font, System.Drawing.FontStyle.Bold);
+        if (_trayBoldFont == null || _trayBoldFont.FontFamily.Name != open.Font.FontFamily.Name || _trayBoldFont.Size != open.Font.Size)
+        {
+            _trayBoldFont?.Dispose();
+            _trayBoldFont = new System.Drawing.Font(open.Font, System.Drawing.FontStyle.Bold);
+        }
+        open.Font = _trayBoldFont;
         items.Add(new Forms.ToolStripSeparator());
 
         if (_shownModel != null)

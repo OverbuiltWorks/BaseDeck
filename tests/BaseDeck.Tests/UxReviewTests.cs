@@ -566,4 +566,42 @@ internal static class UxReviewTests
         r.Station.FailWrites = false;
         w.Notices.Remove("write");
     });
+
+    [Test] static Task InstallDialogFreshDefaultsMatchStudioStandard() => Ui.Run(async () =>
+    {
+        using var rig = new InstallTests.Rig();
+        var fresh = new InstallDialog(rig.Places, "1.1.2");
+        Ui.ShowOffScreen(fresh);
+        await Ui.Idle(100);
+        try
+        {
+            Check.Equal(true, fresh.Desktop.IsChecked, "Desktop shortcut checked by default");
+            Check.Equal(false, fresh.StartMenu.IsChecked, "Start menu shortcut unchecked by default");
+            Check.Equal(false, fresh.WithWindows.IsChecked, "Start with Windows unchecked by default");
+            Check.Equal(false, fresh.Launch.IsChecked, "Launch when finished unchecked by default");
+            Check.Equal(new SetupChoices(rig.Places.Programs, StartMenu: false, Desktop: true, WithWindows: false, Launch: false), fresh.Choices, "fresh SetupChoices");
+            Check.Equal(false, SetupCommands.ShouldLaunch(quiet: false, fresh.Choices, startAgain: false), "does not launch by default");
+
+            fresh.Launch.IsChecked = true;
+            await Ui.Idle();
+            Check.Equal(true, fresh.Choices.Launch, "opting into Launch updates Choices");
+            Check.Equal(true, SetupCommands.ShouldLaunch(quiet: false, fresh.Choices, startAgain: false), "launches when checked");
+        }
+        finally { fresh.Close(); }
+
+        // Upgrade preserves existing shortcut choices while keeping Launch unchecked.
+        rig.Unpack("1", "a.dll");
+        Setup.Install(rig.Download, rig.Places, "1.1.1", new(rig.Places.Programs, StartMenu: true, Desktop: false, WithWindows: true));
+        var upgrade = new InstallDialog(rig.Places, "1.1.2");
+        Ui.ShowOffScreen(upgrade);
+        await Ui.Idle(100);
+        try
+        {
+            Check.Equal(false, upgrade.Desktop.IsChecked, "upgrade preserves unchecked Desktop");
+            Check.Equal(true, upgrade.StartMenu.IsChecked, "upgrade preserves checked Start menu");
+            Check.Equal(true, upgrade.WithWindows.IsChecked, "upgrade preserves Start with Windows");
+            Check.Equal(false, upgrade.Launch.IsChecked, "upgrade still leaves Launch unchecked");
+        }
+        finally { upgrade.Close(); }
+    });
 }

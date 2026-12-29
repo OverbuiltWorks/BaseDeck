@@ -71,8 +71,9 @@ internal sealed class WasapiVoice : IVoiceDevices
             var names = new List<string>();
             for (int i = 0; i < n; i++)
             {
-                if (sessions.GetSession(i, out var s) != 0 || s == null) continue;
-                release.Add(s);
+                if (sessions.GetSession(i, out var raw) != 0 || raw == null) continue;
+                release.Add(raw);
+                if (raw is not ISessionControl2 s) continue;
                 if (s.GetState(out int state) != 0 || state != 1 || s.GetProcessId(out int pid) < 0 || pid == 0 || pid == Environment.ProcessId) continue;
                 try { using var p = Process.GetProcessById(pid); names.Add(p.ProcessName); }
                 catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { /* just closed */ }
@@ -317,7 +318,7 @@ internal sealed class WasapiVoice : IVoiceDevices
     private interface ISessionEnumerator
     {
         [PreserveSig] int GetCount(out int count);
-        [PreserveSig] int GetSession(int index, out ISessionControl2 session);
+        [PreserveSig] int GetSession(int index, [MarshalAs(UnmanagedType.IUnknown)] out object session);
     }
 
     [ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

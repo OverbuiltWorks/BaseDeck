@@ -46,14 +46,15 @@ internal static class InstallTests
         r.Unpack("1", "a.dll", @"cs\b.dll");
         Setup.Install(r.Download + @"\", r.Places, "1.1.0");
         Check.True(File.Exists(r.In(Setup.ExeName)) && File.Exists(r.In(@"cs\b.dll")) && File.Exists(r.In(Setup.ListName)), "files");
-        Check.Equal(r.Places.Exe, ShellLink.TargetOf(r.Places.Shortcut), "shortcut");
+        Check.Equal(r.Places.Exe, ShellLink.TargetOf(r.Places.DesktopShortcut), "desktop shortcut by default");
+        Check.True(!File.Exists(r.Places.Shortcut), "Start menu shortcut unchecked by default");
         Check.Equal($"\"{r.Places.Exe}\" --uninstall", (string)r.Registry.Get(Setup.UninstallKey, "UninstallString")!);
         Check.True(r.Registry.Get(Setup.RunKey, "BaseDeck") == null, "doesn't start at sign-in unasked");
         r.Registry.Set(Setup.RunKey, "BaseDeck", $"\"{r.Places.Exe}\" --minimized");
         r.Registry.Set(Setup.RunKey, "SomethingElse", "x");
 
         Check.Equal(0, Setup.Uninstall(r.Places, r.Trash, deleteData: false).Count, "left behind");
-        Check.True(!Directory.Exists(r.Places.Target) && !File.Exists(r.Places.Shortcut), "removed");
+        Check.True(!Directory.Exists(r.Places.Target) && !File.Exists(r.Places.DesktopShortcut) && !File.Exists(r.Places.Shortcut), "removed");
         Check.Equal(Setup.RunKey + "|SomethingElse", string.Join(",", r.Registry.Values.Keys), "registry");
         Check.True(File.Exists(Path.Combine(r.Places.Data, "my-presets", "Mine.json")), "presets kept");
     }
@@ -63,14 +64,15 @@ internal static class InstallTests
         using var r = new Rig();
         r.Unpack("1");
         var p = r.Places;
-        Check.Equal(new SetupChoices(p.Programs, true, false, false), SetupChoices.Now(p), "at first");
+        Check.Equal(new SetupChoices(p.Programs, StartMenu: false, Desktop: true, WithWindows: false, Launch: false), SetupChoices.Now(p), "at first: Desktop checked, Start menu and Launch unchecked");
         Setup.Install(r.Download, p, "1", new(p.Programs, StartMenu: false, Desktop: true, WithWindows: true));
         Check.True(!File.Exists(p.Shortcut) && ShellLink.TargetOf(p.DesktopShortcut) == p.Exe && r.Registry.Get(Setup.RunKey, "BaseDeck") is string, "as chosen");
         r.Unpack("2");
         Setup.Install(r.Download, p, "2"); // an update without questions
-        Check.Equal(new SetupChoices(p.Programs, false, true, true), SetupChoices.Now(p), "an update keeps them");
+        Check.Equal(new SetupChoices(p.Programs, StartMenu: false, Desktop: true, WithWindows: true, Launch: false), SetupChoices.Now(p), "an update keeps them");
         Setup.Install(r.Download, p, "2", new(p.Programs, StartMenu: true, Desktop: false, WithWindows: false));
         Check.True(File.Exists(p.Shortcut) && !File.Exists(p.DesktopShortcut) && r.Registry.Get(Setup.RunKey, "BaseDeck") == null, "and they can be changed");
+        Check.Equal(new SetupChoices(p.Programs, StartMenu: true, Desktop: false, WithWindows: false, Launch: false), SetupChoices.Now(p), "and the next update keeps the changed shortcuts");
         Directory.CreateDirectory(p.Desktop);
         ShellLink.Create(p.DesktopShortcut, @"C:\Windows\notepad.exe", "the user's own");
         Setup.Uninstall(p, r.Trash, deleteData: false);
@@ -193,7 +195,7 @@ internal static class InstallTests
         {
             using (File.Open(busy, FileMode.Open, FileAccess.Read, FileShare.None))
                 Check.Throws<IOException>(() => Setup.Uninstall(r.Places, r.Trash, deleteData: true), busy);
-            Check.True(File.Exists(r.Places.Exe) && File.Exists(r.In("a.dll")) && File.Exists(r.Places.Shortcut) && r.Registry.Get(Setup.UninstallKey, "UninstallString") != null, "all still there");
+            Check.True(File.Exists(r.Places.Exe) && File.Exists(r.In("a.dll")) && File.Exists(r.Places.DesktopShortcut) && r.Registry.Get(Setup.UninstallKey, "UninstallString") != null, "all still there");
         }
         Setup.Uninstall(r.Places, r.Trash, deleteData: true);
         Check.True(!Directory.Exists(r.Places.Target) && !Directory.Exists(r.Places.Data), "gone");
@@ -212,7 +214,7 @@ internal static class InstallTests
             Check.Throws<IOException>(() => Setup.Uninstall(r.Places, r.Trash, deleteData: true), "locked program file");
 
         Check.True(File.Exists(preset) && File.Exists(settings), "user presets and settings survived failed uninstall");
-        Check.True(File.Exists(r.Places.Exe) && File.Exists(r.In("a.dll")) && File.Exists(r.Places.Shortcut), "program files rolled back");
+        Check.True(File.Exists(r.Places.Exe) && File.Exists(r.In("a.dll")) && File.Exists(r.Places.DesktopShortcut), "program files rolled back");
         Check.True(r.Registry.Get(Setup.UninstallKey, "UninstallString") != null, "registry kept");
 
         using (File.Open(preset, FileMode.Open, FileAccess.Read, FileShare.None))
@@ -384,10 +386,11 @@ internal static class InstallTests
     {
         using var r = new Rig();
         string user = Path.Combine(r.Root, "Иван 太郎 & 100% (x)");
-        var places = r.Places with { Programs = Path.Combine(user, "Programs"), StartMenu = Path.Combine(user, "Start") };
+        var places = r.Places with { Programs = Path.Combine(user, "Programs"), StartMenu = Path.Combine(user, "Start"), Desktop = Path.Combine(user, "Desktop") };
         r.Unpack("1", "a.dll");
-        Setup.Install(r.Download, places, "1");
-        Check.Equal(places.Exe, ShellLink.TargetOf(places.Shortcut), "shortcut");
+        Setup.Install(r.Download, places, "1", new(places.Programs, StartMenu: true, Desktop: true, WithWindows: false));
+        Check.Equal(places.Exe, ShellLink.TargetOf(places.Shortcut), "Start menu shortcut");
+        Check.Equal(places.Exe, ShellLink.TargetOf(places.DesktopShortcut), "Desktop shortcut");
         string trash = Setup.TrashFor(places);
         Setup.Uninstall(places, trash, false);
         SetupCommands.DeleteAfterExit(trash);
@@ -411,5 +414,15 @@ internal static class InstallTests
         Check.Equal("BaseDeck was removed.", SetupCommands.Removed([], cable: false, 0, "X"));
         var all = SetupCommands.Removed(["Game", "Player"], cable: true, 2, "X");
         Check.True(all.Contains("real microphone") && all.Contains("Game, Player") && all.EndsWith("2 file(s) that aren't part of BaseDeck were left in X."), all);
+    }
+
+    [Test] static void ShouldLaunchRespectsInteractiveCheckboxAndQuietUpdates()
+    {
+        var defaultChoices = new SetupChoices(@"C:\Programs", StartMenu: false, Desktop: true, WithWindows: false, Launch: false);
+        var optInLaunch = defaultChoices with { Launch = true };
+        Check.Equal(false, SetupCommands.ShouldLaunch(quiet: false, defaultChoices, startAgain: false), "interactive install does not launch by default");
+        Check.Equal(true, SetupCommands.ShouldLaunch(quiet: false, optInLaunch, startAgain: false), "interactive install launches when Launch is checked");
+        Check.Equal(false, SetupCommands.ShouldLaunch(quiet: true, null, startAgain: false), "quiet fresh install does not launch");
+        Check.Equal(true, SetupCommands.ShouldLaunch(quiet: true, null, startAgain: true), "quiet update over running instance restarts");
     }
 }

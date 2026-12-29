@@ -26,7 +26,7 @@ public partial class App : Application
             string text;
             try { text = Task.Run(Probe.RunAsync).GetAwaiter().GetResult(); }
             catch (Exception ex) { text = "probe failed: " + ex; }
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
+            if (Path.GetDirectoryName(Path.GetFullPath(file)) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
             File.WriteAllText(file, text);
             Shutdown();
             return;

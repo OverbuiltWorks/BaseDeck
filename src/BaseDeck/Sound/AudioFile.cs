@@ -184,14 +184,17 @@ internal static unsafe class AudioFile
                         byte* bytes;
                         uint length;
                         Check(((delegate* unmanaged<IntPtr, byte**, uint*, uint*, int>)Method(buffer, 3))(buffer, &bytes, null, &length));
-                        var x = new ReadOnlySpan<float>(bytes, (int)(length / 4));
-                        for (int i = 0; i + channels <= x.Length; i += channels)
+                        try
                         {
-                            float l = x[i], r = channels > 1 ? x[i + 1] : l;
-                            if (channels >= 6) { l = 0.6f * l + 0.42f * x[i + 2]; r = 0.6f * r + 0.42f * x[i + 2]; } // the voice is in the middle speaker
-                            data.Add(float.IsFinite(l) ? l : 0, float.IsFinite(r) ? r : 0);
+                            var x = new ReadOnlySpan<float>(bytes, (int)(length / 4));
+                            for (int i = 0; i + channels <= x.Length; i += channels)
+                            {
+                                float l = x[i], r = channels > 1 ? x[i + 1] : l;
+                                if (channels >= 6) { l = 0.6f * l + 0.42f * x[i + 2]; r = 0.6f * r + 0.42f * x[i + 2]; } // the voice is in the middle speaker
+                                data.Add(float.IsFinite(l) ? l : 0, float.IsFinite(r) ? r : 0);
+                            }
                         }
-                        ((delegate* unmanaged<IntPtr, int>)Method(buffer, 4))(buffer);
+                        finally { ((delegate* unmanaged<IntPtr, int>)Method(buffer, 4))(buffer); }
                     }
                 }
                 finally { Release(buffer); Release(sample); }

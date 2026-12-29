@@ -8,23 +8,24 @@ namespace BaseDeck.UI;
 /// <summary>What the installer asks: where to, and which shortcuts. It starts with what is already there, or the usual.</summary>
 internal sealed class InstallDialog : Window
 {
-    internal readonly CheckBox StartMenu = new() { Content = "Start menu shortcut" };
-    internal readonly CheckBox Desktop = new() { Content = "Desktop shortcut", Margin = new(0, 8, 0, 0) };
+    internal readonly CheckBox Desktop = new() { Content = "Desktop shortcut" };
+    internal readonly CheckBox StartMenu = new() { Content = "Start menu shortcut", Margin = new(0, 8, 0, 0) };
     internal readonly CheckBox WithWindows = new() { Content = "Start with Windows, in the tray", Margin = new(0, 8, 0, 0) };
+    internal readonly CheckBox Launch = new() { Content = "Launch BaseDeck when finished", Margin = new(0, 8, 0, 0) };
     internal readonly TextBox Folder = new() { IsReadOnly = true, IsReadOnlyCaretVisible = true };
     internal readonly TextBlock Note = new() { TextWrapping = TextWrapping.Wrap, Margin = new(0, 6, 0, 0), Visibility = Visibility.Collapsed };
     internal readonly Button Ok = new() { Content = "Install", IsDefault = true }, No = new();
     private readonly SetupPlaces _places;
     private string _programs;
 
-    public SetupChoices Choices => new(_programs, StartMenu.IsChecked == true, Desktop.IsChecked == true, WithWindows.IsChecked == true);
+    public SetupChoices Choices => new(_programs, StartMenu.IsChecked == true, Desktop.IsChecked == true, WithWindows.IsChecked == true, Launch.IsChecked == true);
 
     public InstallDialog(SetupPlaces places, string version)
     {
         _places = places;
         var now = SetupChoices.Now(places);
         _programs = now.Programs;
-        (StartMenu.IsChecked, Desktop.IsChecked, WithWindows.IsChecked) = (now.StartMenu, now.Desktop, now.WithWindows);
+        (StartMenu.IsChecked, Desktop.IsChecked, WithWindows.IsChecked, Launch.IsChecked) = (now.StartMenu, now.Desktop, now.WithWindows, now.Launch);
         Ok.Style = (Style)FindResource("Primary");
         AutomationProperties.SetName(Folder, "Install in");
         AutomationProperties.SetLiveSetting(Note, AutomationLiveSetting.Polite);
@@ -43,7 +44,8 @@ internal sealed class InstallDialog : Window
         foreach (var e in new UIElement[]
         {
             new TextBlock { Text = "Installs for your Windows account without administrator rights. Existing settings and presets are kept.", TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 14) },
-            StartMenu, Desktop, WithWindows, Caption("Volume keys and game profiles only work while BaseDeck is running.", new(26, 2, 0, 0)),
+            Desktop, StartMenu, WithWindows, Caption("Volume keys and game profiles only work while BaseDeck is running.", new(26, 2, 0, 0)),
+            Launch,
             Caption("Install folder", new(0, 14, 0, 0)), where, Note,
         }) all.Children.Add(e);
         Prompt.Build(this, $"Install {AppEnv.Title} {version}", Ok, No, all);

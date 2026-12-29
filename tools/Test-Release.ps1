@@ -45,6 +45,7 @@ try {
     $env:TEMP = $env:TMP = $temp
     $demo = Join-Path $temp 'BaseDeck-demo'
     $installed = Join-Path $demo 'Programs\BaseDeck\BaseDeck.exe'
+    $desktop = Join-Path $demo 'Desktop\BaseDeck.lnk'
     $shortcut = Join-Path $demo 'Start Menu\BaseDeck.lnk'
 
     # As it comes from a browser: with the mark that says so.
@@ -57,7 +58,7 @@ try {
 
     $clock = [Diagnostics.Stopwatch]::StartNew()
     Assert ((Start-Quiet $download '--demo', '--quiet') -eq 0) "installs without questions ($([int]$clock.Elapsed.TotalSeconds) s)"
-    Assert ((Test-Path -LiteralPath $installed) -and (Test-Path -LiteralPath $shortcut)) 'program and Start menu entry are there'
+    Assert ((Test-Path -LiteralPath $installed) -and (Test-Path -LiteralPath $desktop) -and -not (Test-Path -LiteralPath $shortcut)) 'program and Desktop shortcut are there (Start menu unchecked by default)'
     Assert ([Diagnostics.FileVersionInfo]::GetVersionInfo($installed).ProductVersion -eq $version) "version $version, the same in the setup file and in the program"
     Assert (-not (Test-Marked $installed) -and -not (Test-Marked "$(Split-Path $installed)\BaseDeck.dll")) 'installed files are not marked as downloaded'
     Assert (-not (Get-ChildItem -LiteralPath $temp -Filter 'BaseDeck-setup-*')) 'the setup file cleaned up'
@@ -87,7 +88,7 @@ try {
     Assert ((Start-Quiet $installed '--demo', '--uninstall', '--quiet') -eq 0) 'uninstalls while it runs'
     Assert (Wait-Until { -not (Get-Running) } 20) 'which was closed for it too'
     Assert (Wait-Until { -not (Get-ChildItem -LiteralPath (Join-Path $demo 'Programs') -Force) }) 'no program files are left'
-    Assert (-not (Test-Path -LiteralPath $shortcut)) 'no Start menu entry is left'
+    Assert (-not (Test-Path -LiteralPath $desktop) -and -not (Test-Path -LiteralPath $shortcut)) 'no shortcuts are left'
     $log = Join-Path $demo 'error.log'
     Assert (-not (Test-Path -LiteralPath $log)) "no errors were logged$(if (Test-Path -LiteralPath $log) { ":`n" + (Get-Content -LiteralPath $log -Raw) })"
     Assert (Get-ChildItem -LiteralPath $demo -Filter 'headset-before-*.json') 'the backup of the headset was kept: only the user deletes data'

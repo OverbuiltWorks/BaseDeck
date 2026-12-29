@@ -52,6 +52,7 @@ internal sealed class VolumeBridge : IDisposable
     private int _refreshQueued;
     private readonly SemaphoreSlim _signal = new(0, 1);
     private readonly CancellationTokenSource _cts = new();
+    private readonly Task _sendLoop;
     private volatile bool _disposed;
 
     public BridgeMode Mode => _mode;
@@ -75,7 +76,7 @@ internal sealed class VolumeBridge : IDisposable
     /// <summary>The endpoint, its mute or the mode changed.</summary>
     public event Action? StateChanged;
     /// <summary>A headset command from a pipe client, with a callback that answers that client.</summary>
-    public event Action<PipeCommand, Action<string>>? HeadsetCommand;
+    public event Func<PipeCommand, Action<string>, Task>? HeadsetCommand;
 
     /// <param name="post">Runs an action on the UI thread.</param>
     public VolumeBridge(Func<int, Task> setRawVolume, IAudioSystem audio, IVolumeInput? input, string? pipeName, Action<Action> post)
@@ -92,8 +93,8 @@ internal sealed class VolumeBridge : IDisposable
             _input.Stepped += louder => Post(() => Step(-louder));
             _input.SliderMoved += (p, trusted) => Post(() => ApplySlider(p, trusted));
         }
-        _ = Task.Run(SendLoop);
-        if (pipeName != null) _pipe = new VolumePipe(pipeName, (cmd, reply, done) => Post(() => { try { OnPipeCommand(cmd, reply); } finally { done(); } }));
+        _sendLoop = Task.Run(SendLoop);
+        if (pipeName != null) _pipe = new VolumePipe(pipeName, (cmd, reply, done) => Post(() => _ = RunPipeCommandAsync(cmd, reply, done)));
     }
 
     private void Post(Action action)
@@ -140,11 +141,34 @@ internal sealed class VolumeBridge : IDisposable
     /// <summary>Push a new "headset" snapshot to pipe clients.</summary>
     public void PublishHeadset(string json) { if (!_disposed) _pipe?.Publish("headset", json); }
 
+    private async Task RunPipeCommandAsync(PipeCommand cmd, Action<string> reply, Action done)
+    {
+        try { await OnPipeCommandAsync(cmd, reply); }
+        catch (Exception ex) { App.Log(ex); }
+        finally { done(); }
+    }
+
+    internal Task OnPipeCommandAsync(PipeCommand cmd, Action<string> reply)
+    {
+        if (_disposed) return Task.CompletedTask;
+        // Headset commands don't depend on Windows' audio device and await HID completion so VolumePipe backpressure applies.
+        if (cmd is PipeCommand.SetNoise or PipeCommand.SetSidetone)
+            return HeadsetCommand is { } handler ? InvokeHeadsetCommandAsync(handler, cmd, reply) : Task.CompletedTask;
+        OnPipeCommand(cmd, reply);
+        return Task.CompletedTask;
+    }
+
+    private static async Task InvokeHeadsetCommandAsync(Func<PipeCommand, Action<string>, Task> handler, PipeCommand cmd, Action<string> reply)
+    {
+        foreach (Func<PipeCommand, Action<string>, Task> sub in handler.GetInvocationList())
+            await sub(cmd, reply);
+    }
+
     internal void OnPipeCommand(PipeCommand cmd, Action<string> reply)
     {
         if (_disposed) return;
         // Headset commands don't depend on Windows' audio device.
-        if (cmd is PipeCommand.SetNoise or PipeCommand.SetSidetone) { HeadsetCommand?.Invoke(cmd, reply); return; }
+        if (cmd is PipeCommand.SetNoise or PipeCommand.SetSidetone) { _ = OnPipeCommandAsync(cmd, reply); return; }
         if (!Controls || (cmd.EndpointId != null && cmd.EndpointId != _endpointId)) { Publish(always: true); return; }
         switch (cmd)
         {
@@ -367,9 +391,10 @@ internal sealed class VolumeBridge : IDisposable
     /// <summary>Latest-value-wins: rapid changes collapse into a few device writes.</summary>
     private void Queue(int raw)
     {
+        if (_disposed) return;
         Interlocked.Exchange(ref _lastLocalChange, Environment.TickCount64);
         Interlocked.Exchange(ref _rawPending, raw);
-        try { _signal.Release(); } catch (SemaphoreFullException) { /* already signalled */ }
+        try { _signal.Release(); } catch (Exception e) when (e is SemaphoreFullException or ObjectDisposedException) { /* already signalled or shutting down */ }
     }
 
     private async Task SendLoop()
@@ -424,5 +449,6 @@ internal sealed class VolumeBridge : IDisposable
         _input?.Dispose();
         _pipe?.Dispose();
         Detach();
+        _ = _sendLoop.ContinueWith(_ => { _signal.Dispose(); _cts.Dispose(); }, TaskScheduler.Default);
     }
 }

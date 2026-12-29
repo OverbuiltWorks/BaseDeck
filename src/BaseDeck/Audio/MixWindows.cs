@@ -215,12 +215,26 @@ internal sealed class WindowsMixSystem : IMixSystem
     {
         int IAudioSessionNotification.OnSessionCreated(object control)
         {
-            owner._created.Enqueue(control);
-            owner.Signal?.Invoke(MixSignal.Sessions);
+            try
+            {
+                owner._created.Enqueue(control);
+                owner.Signal?.Invoke(MixSignal.Sessions);
+            }
+            catch (Exception e) { App.Log(e); }
             return 0;
         }
-        int IAudioVolumeDuckNotification.OnVolumeDuckNotification(IntPtr session, int calls) { owner.Signal?.Invoke(MixSignal.Ducking); return 0; }
-        int IAudioVolumeDuckNotification.OnVolumeUnduckNotification(IntPtr session) { owner.Signal?.Invoke(MixSignal.Ducking); return 0; }
+        int IAudioVolumeDuckNotification.OnVolumeDuckNotification(IntPtr session, int calls)
+        {
+            try { owner.Signal?.Invoke(MixSignal.Ducking); }
+            catch (Exception e) { App.Log(e); }
+            return 0;
+        }
+        int IAudioVolumeDuckNotification.OnVolumeUnduckNotification(IntPtr session)
+        {
+            try { owner.Signal?.Invoke(MixSignal.Ducking); }
+            catch (Exception e) { App.Log(e); }
+            return 0;
+        }
     }
 
     private sealed class Session : IMixSession, IAudioSessionEvents
@@ -278,14 +292,24 @@ internal sealed class WindowsMixSystem : IMixSystem
         int IAudioSessionEvents.OnGroupingParamChanged(IntPtr group, IntPtr context) => 0;
         int IAudioSessionEvents.OnSimpleVolumeChanged(float level, int muted, IntPtr context)
         {
-            if (context == IntPtr.Zero || Marshal.PtrToStructure<Guid>(context) != _context) _owner.Signal?.Invoke(MixSignal.Levels);
+            try { if (context == IntPtr.Zero || Marshal.PtrToStructure<Guid>(context) != _context) _owner.Signal?.Invoke(MixSignal.Levels); }
+            catch (Exception e) { App.Log(e); }
             return 0;
         }
-        int IAudioSessionEvents.OnStateChanged(int state) { _owner.Signal?.Invoke(MixSignal.Sessions); return 0; }
+        int IAudioSessionEvents.OnStateChanged(int state)
+        {
+            try { _owner.Signal?.Invoke(MixSignal.Sessions); }
+            catch (Exception e) { App.Log(e); }
+            return 0;
+        }
         int IAudioSessionEvents.OnSessionDisconnected(int reason)
         {
-            _ended = true;
-            _owner.Signal?.Invoke(reason is 0 or 1 ? MixSignal.Lost : MixSignal.Sessions); // 0 device removed, 1 sound service stopped
+            try
+            {
+                _ended = true;
+                _owner.Signal?.Invoke(reason is 0 or 1 ? MixSignal.Lost : MixSignal.Sessions); // 0 device removed, 1 sound service stopped
+            }
+            catch (Exception e) { App.Log(e); }
             return 0;
         }
     }

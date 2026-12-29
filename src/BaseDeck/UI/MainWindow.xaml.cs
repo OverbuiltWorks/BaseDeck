@@ -51,7 +51,7 @@ public partial class MainWindow : Window
     private HeadsetStatus _hs = new();
     private string? _lastHeadsetJson;
 
-    private LatestWriter? _micWriter, _trWriter, _ledWriter, _offWriter, _gainWriter;
+    private LatestWriter? _micWriter, _trWriter, _ledWriter, _offWriter, _gainWriter, _noiseWriter, _sidetoneWriter;
     private readonly MicLevel _micLevel;
     /// <summary>Combined mic level in percent (headset step × Windows level).</summary>
     private int? _micPercent;
@@ -183,14 +183,23 @@ public partial class MainWindow : Window
         if (_services.ScreenOf(this) is { } screen) SetSmallest(screen);
     }
 
+    private void WhileLoading(Action action)
+    {
+        bool was = _loading;
+        _loading = true;
+        try { action(); }
+        finally { _loading = was; }
+    }
+
     private async void OnLoaded(object? sender, RoutedEventArgs e)
     {
         Icon = TrayIcon.WindowIcon;
-        _loading = true;
-        BridgeCheck.IsChecked = _settings.VolumeBridge;
-        PopupCheck.IsChecked = _settings.ShowVolumePopup;
-        BatteryAlertCheck.IsChecked = _settings.LowBatteryAlert;
-        _loading = false;
+        WhileLoading(() =>
+        {
+            BridgeCheck.IsChecked = _settings.VolumeBridge;
+            PopupCheck.IsChecked = _settings.ShowVolumePopup;
+            BatteryAlertCheck.IsChecked = _settings.LowBatteryAlert;
+        });
         ShowStartup();
         ShowAbout();
         _settings.SaveFailed += why => Notices.Show("settings", NoticeKind.Error, $"Couldn't save settings: {why}", ("OK", () => Notices.Remove("settings")));
@@ -249,7 +258,7 @@ public partial class MainWindow : Window
             _bridge.ShowLevel += p => { if (!_exiting && _settings.ShowVolumePopup) (_osd ??= new VolumeOsd()).ShowLevel(p, _bridge?.IsMuted ?? false); };
             _bridge.LevelChanged += ShowVolume;
             _bridge.StateChanged += () => { ShowBridgeStatus(); ShowMuted(); RefreshFlyout(); ShowTrayText(); };
-            _bridge.HeadsetCommand += OnHeadsetCommand;
+            _bridge.HeadsetCommand += OnHeadsetCommandAsync;
             _bridge.SetEnabled(_settings.VolumeBridge);
             _lastHeadsetJson = null;
             PublishHeadset();
@@ -377,6 +386,8 @@ public partial class MainWindow : Window
             menu?.Dispose();
             _tray = null;
         }
+        _trayBoldFont?.Dispose();
+        _trayBoldFont = null;
         if (_osd != null) { _osd.Close(); _osd = null; }
         if (_flyout != null) { _flyout.ForceClose(); _flyout = null; }
     }
@@ -486,11 +497,11 @@ public partial class MainWindow : Window
 
     private void ShowVolume(int percent)
     {
-        bool was = _loading;
-        _loading = true;
-        VolSlider.Value = percent;
-        ShowMuted();
-        _loading = was;
+        WhileLoading(() =>
+        {
+            VolSlider.Value = percent;
+            ShowMuted();
+        });
         RefreshFlyout();
         ShowTrayText();
     }
@@ -542,10 +553,11 @@ public partial class MainWindow : Window
             (cat == "All" || p.Category == cat || (cat == "Favorites" && p.IsFavorite)) &&
             (q.Length == 0 || p.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || p.Description?.Contains(q, StringComparison.OrdinalIgnoreCase) == true)).ToList();
         var sel = PresetList.SelectedItem is EqPreset old ? Again(old) : null;
-        _loading = true;
-        PresetList.ItemsSource = items;
-        if (sel != null && items.Contains(sel)) PresetList.SelectedItem = sel;
-        _loading = false;
+        WhileLoading(() =>
+        {
+            PresetList.ItemsSource = items;
+            if (sel != null && items.Contains(sel)) PresetList.SelectedItem = sel;
+        });
         EmptyText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyText.Text = q.Length > 0 ? cat == "All" ? $"No preset matches \"{q}\"." : $"Nothing in {cat} matches \"{q}\"." : cat switch
         {
@@ -913,15 +925,15 @@ public partial class MainWindow : Window
 
     private void SetGains(IReadOnlyList<double> gains, IReadOnlyList<ParametricBand>? target)
     {
-        bool was = _loading;
-        _loading = true;
-        for (int i = 0; i < HardwareEq.BandCount; i++)
+        WhileLoading(() =>
         {
-            _gains[i] = HardwareEq.Quantize(gains[i]);
-            _eqSliders[i].Value = _gains[i];
-            _eqValues[i].Text = FormatDb(_gains[i]);
-        }
-        _loading = was;
+            for (int i = 0; i < HardwareEq.BandCount; i++)
+            {
+                _gains[i] = HardwareEq.Quantize(gains[i]);
+                _eqSliders[i].Value = _gains[i];
+                _eqValues[i].Text = FormatDb(_gains[i]);
+            }
+        });
         Graph.Set(target, _gains);
     }
 
@@ -997,11 +1009,11 @@ public partial class MainWindow : Window
 
     private void ShowSoundMode(int? slot)
     {
-        bool was = _loading;
-        _loading = true;
-        foreach (var b in SoundModeButtons) b.IsChecked = false;
-        if (slot is >= 0 and <= 4) SoundModeButtons[slot.Value].IsChecked = true;
-        _loading = was;
+        WhileLoading(() =>
+        {
+            foreach (var b in SoundModeButtons) b.IsChecked = false;
+            if (slot is >= 0 and <= 4) SoundModeButtons[slot.Value].IsChecked = true;
+        });
 
         _soundSlot = slot;
         if (slot != 0) _comparing = false;
@@ -1075,12 +1087,12 @@ public partial class MainWindow : Window
         TrPanel.Opacity = on ? 1 : 0.4;
     }
 
-    private async void OnNoise(object sender, RoutedEventArgs e)
+    private void OnNoise(object sender, RoutedEventArgs e)
     {
         UpdateTransparencyEnabled();
         if (_loading) return;
         var mode = sender == NcAnc ? NoiseMode.Anc : sender == NcTr ? NoiseMode.Transparency : NoiseMode.Off;
-        await ApplyNoiseAsync(mode);
+        (_noiseWriter ??= new LatestWriter(m => ApplyNoiseAsync((NoiseMode)m))).Post((int)mode);
     }
 
     private async Task ApplyNoiseAsync(NoiseMode mode)
@@ -1143,11 +1155,11 @@ public partial class MainWindow : Window
         })).Post(step);
     }
 
-    private async void OnSidetone(object sender, RoutedEventArgs e)
+    private void OnSidetone(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
         int v = Array.IndexOf(SidetoneButtons, sender);
-        await ApplySidetoneAsync(v);
+        (_sidetoneWriter ??= new LatestWriter(ApplySidetoneAsync)).Post(v);
     }
 
     // What is already set is sent again, in case it isn't so, but needn't be written to flash again.
@@ -1164,27 +1176,23 @@ public partial class MainWindow : Window
     }
 
     /// <summary>setAnc / setSidetone from a pipe client: same path as the app's own controls, so the UI moves too.</summary>
-    private async void OnHeadsetCommand(PipeCommand cmd, Action<string> reply)
+    internal async Task OnHeadsetCommandAsync(PipeCommand cmd, Action<string> reply)
     {
         if (_exiting) return;
         try
         {
             if (_dev != null)
             {
-                bool was = _loading;
-                _loading = true;
                 if (cmd is PipeCommand.SetNoise n)
                 {
-                    NoiseButton(n.Mode).IsChecked = true;
-                    _loading = was;
+                    WhileLoading(() => NoiseButton(n.Mode).IsChecked = true);
                     UpdateTransparencyEnabled();
-                    await ApplyNoiseAsync(n.Mode);
+                    await (_noiseWriter ??= new LatestWriter(m => ApplyNoiseAsync((NoiseMode)m))).PostAsync((int)n.Mode);
                 }
                 else if (cmd is PipeCommand.SetSidetone st)
                 {
-                    SidetoneButtons[st.Level].IsChecked = true;
-                    _loading = was;
-                    await ApplySidetoneAsync(st.Level);
+                    WhileLoading(() => SidetoneButtons[st.Level].IsChecked = true);
+                    await (_sidetoneWriter ??= new LatestWriter(ApplySidetoneAsync)).PostAsync(st.Level);
                 }
             }
             reply(_hs.ToJson());

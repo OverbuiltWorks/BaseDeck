@@ -276,6 +276,22 @@ internal static class VoiceTests
         Check.Equal(files, Directory.GetFiles(AppEnv.DataDir, "*", SearchOption.AllDirectories).Length, "files");
     }
 
+    [Test] static async Task RapidRecordStopForgetCyclesNeverRaceOrLeak()
+    {
+        var d = new SimulatedVoice(cable: false);
+        using var t = new HearYourself(d);
+        for (int i = 0; i < 20; i++)
+        {
+            t.Record(null);
+            await Task.Delay(i % 4 * 5);
+            if (i % 2 == 0) t.Stop();
+            else t.Forget();
+        }
+        t.Dispose();
+        Check.Equal(0, d.OpenMicrophones + d.OpenOutputs, "HearYourself closed all devices cleanly");
+        Check.True(d.MostMicrophonesAtOnce <= 1, $"never opened overlapping microphones (saw {d.MostMicrophonesAtOnce})");
+    }
+
     [Test] static async Task ARecordingEndsByItselfAfterEightSeconds()
     {
         var d = new SimulatedVoice(cable: false) { MicrophoneSpeed = 8 };

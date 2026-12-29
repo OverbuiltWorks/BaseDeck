@@ -23,7 +23,7 @@ internal static class EarlierAppTests
         InstallTests.Rig.Write(Path.Combine(data, "headset-before-12E0.json"), """{"Taken":"2026-01-02T03:04:05"}""");
         InstallTests.Rig.Write(Path.Combine(data, "error.log"), "old");
         InstallTests.Rig.Write(Path.Combine(data, "other", "x.json"), "{}");
-        if (installed) Setup.Install(Program(r.Root, EarlierApp.Id), old, "1.0");
+        if (installed) Setup.Install(Program(r.Root, EarlierApp.Id), old, "1.0", new(old.Programs, StartMenu: true, Desktop: false, WithWindows: false));
         return (r, now, data);
     }
 

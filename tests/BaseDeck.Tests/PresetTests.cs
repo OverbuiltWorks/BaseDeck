@@ -248,6 +248,8 @@ internal static class PresetTests
         Check.True(all.Count == 3 && all.Contains(one.Name) && all.Contains(two.Name) && one.Name + " (2)" == two.Name, "read back, and still different: " + string.Join(" | ", all));
         Check.True((await PresetLibrary.ImportAsync(pasted, new string('n', 300))).Name.Length == 60, "also the name of a file");
         Check.Equal(59, PresetLibrary.NewName(new string('n', 59) + "\U0001F3A7").Length, "no half of an emoji");
+        Check.Equal("Imported preset", (await PresetLibrary.ImportAsync(pasted, "\u0001\r\n\t\u2028 ")).Name, "control-only name falls back cleanly in ImportAsync");
+        Check.Equal("Imported preset (2)", PresetLibrary.ImportSonar(Named("ignored", curve), "\u0001\r\n\t\u2028 ").Name, "control-only name falls back cleanly in ImportSonar");
         // Such a file can have been there before. What only has two spaces keeps them: favourites and games look for the name.
         File.WriteAllText(Path.Combine(PresetLibrary.MineDir, "old.json"), Named("Old\none  " + new string('x', 24000), gains));
         Check.True(new PresetLibrary().LoadAll().Any(p => p.Name.StartsWith("Old one  xx") && p.Name.Length == 100), "an existing file");
@@ -258,7 +260,7 @@ internal static class PresetTests
     {
         Check.Equal(Cdn, PresetLibrary.ShareLinkTarget("  " + Link(Cdn) + "\n").ToString());
         string[] bad = ["", "hello", "https://www.steelseries.com/", Link("http://community-configs.steelseriescdn.com/a"), Link("https://evil.example/a"), Link("https://community-configs.steelseriescdn.com.evil.example/a"),
-            Link("https://community-configs.steelseriescdn.com:8443/a"), Link("https://user@evil.example/community-configs.steelseriescdn.com"), Link("file:///c:/x"), "https://www.steelseries.com/x?url=%%%", "https://www.steelseries.com/x?url=abc!"];
+            Link("https://community-configs.steelseriescdn.com:8443/a"), Link("https://user@community-configs.steelseriescdn.com/a"), Link("https://user@evil.example/community-configs.steelseriescdn.com"), Link("file:///c:/x"), "https://www.steelseries.com/x?url=%%%", "https://www.steelseries.com/x?url=abc!"];
         foreach (var l in bad) Check.Throws<FormatException>(() => PresetLibrary.ShareLinkTarget(l), l);
     }
 

@@ -293,7 +293,7 @@ public partial class MainWindow
     }
 
     /// <summary>What was clicked a moment ago is the user's own, and must neither be missed nor overtake what is set for the game.</summary>
-    private async Task ByHandSentAsync() { while (_settingByHand > 0 && !_exiting) await Task.Delay(20); }
+    private async Task ByHandSentAsync() { while ((_settingByHand > 0 || _noiseWriter?.Busy == true || _sidetoneWriter?.Busy == true) && !_exiting) await Task.Delay(20); }
     private int _settingByHand;
 
     private Task<bool> SetNoiseForGameAsync(int value)
@@ -310,13 +310,7 @@ public partial class MainWindow
         return RunDevice(async d => { await d.SetSidetoneAsync(level); _hs.Sidetone = level; PublishHeadset(); }, save: false);
     }
 
-    private void Check(RadioButton button)
-    {
-        bool was = _loading;
-        _loading = true;
-        button.IsChecked = true;
-        _loading = was;
-    }
+    private void Check(RadioButton button) => WhileLoading(() => button.IsChecked = true);
 
     // ---- What can come in between ------------------------------------------------------------------
 

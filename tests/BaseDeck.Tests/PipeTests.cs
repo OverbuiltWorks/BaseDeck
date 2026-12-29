@@ -172,4 +172,73 @@ internal static class PipeTests
         h.SetPower(0, 100, false, false);
         Check.Equal("""{"type":"headset","version":1,"station":true,"headsetOn":false,"spare":100}""", h.ToJson());
     }
+
+    [Test] static async Task SetAncAndSetSidetoneFloodRespectsBackpressureAndCoalesces()
+    {
+        var audio = new SimulatedAudio();
+        int inFlight = 0, maxInFlight = 0;
+        var seen = new ConcurrentQueue<PipeCommand>();
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var bridge = new VolumeBridge(_ => Task.CompletedTask, audio, null, Name("ancflood"), a => a());
+        bridge.HeadsetCommand += async (cmd, reply) =>
+        {
+            int cur = Interlocked.Increment(ref inFlight);
+            int prev;
+            do { prev = Volatile.Read(ref maxInFlight); } while (cur > prev && Interlocked.CompareExchange(ref maxInFlight, cur, prev) != prev);
+            seen.Enqueue(cmd);
+            try { await gate.Task; }
+            finally { Interlocked.Decrement(ref inFlight); }
+            reply("""{"type":"headset","version":1,"station":true}""");
+        };
+
+        using var c = Connect(Name("ancflood"));
+        var flood = new StringBuilder();
+        for (int i = 0; i < 300; i++)
+            flood.Append(i % 2 == 0 ? "{\"type\":\"setAnc\",\"mode\":\"anc\"}\n" : "{\"type\":\"setAnc\",\"mode\":\"off\"}\n");
+        flood.Append("{\"type\":\"setAnc\",\"mode\":\"transparency\"}\n");
+        flood.Append("{\"type\":\"setSidetone\",\"level\":3}\n");
+        await Write(c, flood.ToString());
+        await Task.Delay(250);
+
+        Check.True(Volatile.Read(ref maxInFlight) <= VolumePipe.MaxQueued, $"in-flight headset commands bounded by MaxQueued ({VolumePipe.MaxQueued}), saw {Volatile.Read(ref maxInFlight)}");
+        Check.True(Volatile.Read(ref inFlight) > 0, "async headset commands actually hold VolumePipe slots until completion");
+
+        gate.SetResult();
+        await Check.Eventually(() => Volatile.Read(ref inFlight) == 0 && seen.Contains(new PipeCommand.SetSidetone(3)), "all coalesced commands drained", 5000);
+        Check.True(seen.Count <= VolumePipe.MaxQueued + 4, $"flood coalesced cleanly ({seen.Count} dispatched for 302 lines)");
+        Check.Equal<PipeCommand>(new PipeCommand.SetNoise(NoiseMode.Transparency), seen.OfType<PipeCommand.SetNoise>().Last(), "last setAnc won");
+        Check.Equal<PipeCommand>(new PipeCommand.SetSidetone(3), seen.OfType<PipeCommand.SetSidetone>().Last(), "last setSidetone won");
+    }
+
+    [Test] static Task WindowPipeSetAncFloodCoalescesHidWritesAndRestoresLoading() => WindowTests.Run("{}", _ => { }, async r =>
+    {
+        await r.Connected();
+        var (w, s) = (r.Window, r.Station!);
+        s.WriteMs = 20;
+        s.Written.Clear();
+
+        using (var c = Connect(AppEnv.PipeName))
+        {
+            var sb = new StringBuilder();
+            for (int i = 0; i < 120; i++)
+                sb.Append(i % 2 == 0 ? "{\"type\":\"setAnc\",\"mode\":\"anc\"}\n" : "{\"type\":\"setAnc\",\"mode\":\"off\"}\n");
+            sb.Append("{\"type\":\"setAnc\",\"mode\":\"transparency\"}\n");
+            for (int i = 0; i < 120; i++)
+                sb.Append($$"""{"type":"setSidetone","level":{{i % 3}}}""" + "\n");
+            sb.Append("{\"type\":\"setSidetone\",\"level\":3}\n");
+            await Write(c, sb.ToString());
+            await Check.Eventually(() => s.Noise == (int)NoiseMode.Transparency && s.Sidetone == 3, "final setAnc and setSidetone applied to hardware", 8000);
+        }
+
+        int ancWrites = s.Written.Count(x => x.Payload[0] == StationProtocol.Noise);
+        int sidetoneWrites = s.Written.Count(x => x.Payload[0] == StationProtocol.Sidetone);
+        Check.True(ancWrites <= 8, $"setAnc flood coalesced HID writes (saw {ancWrites} for 121 commands)");
+        Check.True(sidetoneWrites <= 8, $"setSidetone flood coalesced HID writes (saw {sidetoneWrites} for 121 commands)");
+        Check.True(w.NcTr.IsChecked == true && w.St3.IsChecked == true, "UI matches final pipe commands");
+
+        // Verify _loading is never left stuck even if an unexpected PipeCommand reaches OnHeadsetCommandAsync.
+        await w.OnHeadsetCommandAsync(new PipeCommand.Get(), _ => { });
+        w.St1.IsChecked = true;
+        await Check.Eventually(() => s.Sidetone == 1, "_loading restored cleanly so UI writes still work", 4000);
+    });
 }

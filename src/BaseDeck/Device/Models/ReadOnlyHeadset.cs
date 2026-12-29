@@ -104,7 +104,7 @@ internal sealed class ReadOnlyHeadset : IDisposable
         }
         if (odd != null) return false;
         if (q == Model.Family.Queries[0]) _lastStatus = Environment.TickCount64;
-        Changed?.Invoke();
+        NotifyChanged();
         return true;
     }
 
@@ -120,8 +120,14 @@ internal sealed class ReadOnlyHeadset : IDisposable
             var text = Hex(d.AsSpan(0, Math.Min(5, d.Length)));
             if (!_heard.Contains(text)) { _heard.Add(text); if (_heard.Count > 16) _heard.RemoveAt(0); }
         }
-        if (after == After.Show) Changed?.Invoke();
+        if (after == After.Show) NotifyChanged();
         else if (after != After.Nothing) Plan(after == After.AskAll);
+    }
+
+    private void NotifyChanged()
+    {
+        try { Changed?.Invoke(); }
+        catch (Exception ex) { App.Log(ex); }
     }
 
     /// <summary>One reading after a burst of events.</summary>
@@ -258,7 +264,11 @@ internal sealed class ReadOnlyHeadset : IDisposable
 
     private void SignalDisconnect()
     {
-        if (Interlocked.Exchange(ref _disconnected, 1) == 0) Disconnected?.Invoke();
+        if (Interlocked.Exchange(ref _disconnected, 1) == 0)
+        {
+            try { Disconnected?.Invoke(); }
+            catch (Exception ex) { App.Log(ex); }
+        }
     }
 
     public void Dispose()

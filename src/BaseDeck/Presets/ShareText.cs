@@ -89,7 +89,7 @@ public static partial class ShareText
         try
         {
             var p = PresetLibrary.ParseMine(text, "");
-            string? name = string.IsNullOrWhiteSpace(p.Name) ? null : PresetLibrary.NewName(p.Name);
+            string? name = string.IsNullOrWhiteSpace(p.Name) ? null : PresetLibrary.NewName(p.Name) is { Length: > 0 } clean ? clean : null;
             return p.Parametric is { } bands ? new(name, "preset file") { Bands = bands } : new(name, "preset file") { Gains = p.Gains!.Select(HardwareEq.Quantize).ToArray() };
         }
         catch (FormatException) { }

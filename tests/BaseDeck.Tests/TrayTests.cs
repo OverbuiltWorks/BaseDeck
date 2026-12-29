@@ -140,4 +140,18 @@ internal static class TrayTests
         Check.True(bottom <= f.ActualHeight, "the battery stays in view");
         f.ForceClose();
     });
+
+    [Test] static Task TrayMenuReusesCachedBoldFontWithoutLeaking() => WindowTests.Run("{}", _ => { }, async r =>
+    {
+        await r.Connected();
+        using var menu = new System.Windows.Forms.ContextMenuStrip();
+        r.Window.FillTrayMenu(menu.Items);
+        var firstFont = menu.Items[0].Font;
+        Check.True(firstFont.Bold, "Open BaseDeck item is bold");
+        for (int i = 0; i < 10; i++)
+        {
+            r.Window.FillTrayMenu(menu.Items);
+            Check.True(ReferenceEquals(firstFont, menu.Items[0].Font), $"opening #{i + 2} reused cached bold Font instead of leaking a new GDI handle");
+        }
+    });
 }

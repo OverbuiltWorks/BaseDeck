@@ -153,13 +153,19 @@ internal sealed class WindowsAudio : IAudioSystem
     /// <summary>Device changes arrive on a COM thread.</summary>
     private sealed class NotificationClient(WindowsAudio owner) : IMMNotificationClient
     {
-        private int Kick() { if (!owner._disposed) owner.DevicesChanged?.Invoke(); return 0; }
+        private int Kick()
+        {
+            try { if (!owner._disposed) owner.DevicesChanged?.Invoke(); }
+            catch (Exception e) { App.Log(e); }
+            return 0;
+        }
         public int OnDeviceStateChanged(string id, int state) => Kick();
         public int OnDeviceAdded(string id) => Kick();
         public int OnDeviceRemoved(string id) => Kick();
         public int OnDefaultDeviceChanged(EDataFlow flow, ERole role, string? id)
         {
-            if (!owner._disposed && flow == EDataFlow.Render && role == ERole.Multimedia) owner.DefaultOutputChanged?.Invoke(id);
+            try { if (!owner._disposed && flow == EDataFlow.Render && role == ERole.Multimedia) owner.DefaultOutputChanged?.Invoke(id); }
+            catch (Exception e) { App.Log(e); }
             return 0;
         }
         public int OnPropertyValueChanged(string id, PropertyKey key) => 0;

@@ -50,7 +50,7 @@ internal sealed class SliderCapture : IDisposable
         Wake();
     }
 
-    private void Wake() { try { _poke.Release(); } catch (SemaphoreFullException) { } }
+    private void Wake() { try { _poke.Release(); } catch (Exception e) when (e is SemaphoreFullException or ObjectDisposedException) { } }
 
     /// <summary>Rescan the taskbar icon soon (e.g. a wheel event landed on the taskbar but missed).</summary>
     public void RequestTrayScan() { Interlocked.Exchange(ref _lastTrayScan, 0); Wake(); }
@@ -72,18 +72,22 @@ internal sealed class SliderCapture : IDisposable
 
     private void Loop()
     {
-        try { ScanTray(); } catch (Exception e) { App.Log(e); }
-        while (_running)
+        try
         {
-            bool poked = _poke.Wait(10_000);
-            if (!_running) break;
-            try
+            try { ScanTray(); } catch (Exception e) { App.Log(e); }
+            while (_running)
             {
-                if (poked) ReadRequest();
-                if (Environment.TickCount64 - Interlocked.Read(ref _lastTrayScan) > 10_000) ScanTray();
+                bool poked = _poke.Wait(10_000);
+                if (!_running) break;
+                try
+                {
+                    if (poked) ReadRequest();
+                    if (Environment.TickCount64 - Interlocked.Read(ref _lastTrayScan) > 10_000) ScanTray();
+                }
+                catch (Exception e) { App.Log(e); }
             }
-            catch (Exception e) { App.Log(e); }
         }
+        finally { _poke.Dispose(); }
     }
 
     private void ReadRequest()

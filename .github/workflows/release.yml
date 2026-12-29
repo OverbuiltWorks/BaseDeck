@@ -62,6 +62,7 @@ jobs:
           name: unsigned-program
           path: out/unsigned/program
           if-no-files-found: error
+          retention-days: 3
       - name: Sign the program
         if: env.SIGN == 'true'
         uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
@@ -91,6 +92,7 @@ jobs:
           name: unsigned-setup
           path: out/unsigned/setup
           if-no-files-found: error
+          retention-days: 3
       - name: Sign the setup files
         if: env.SIGN == 'true'
         uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3

@@ -49,6 +49,9 @@ internal static class InstallTests
         Check.Equal(r.Places.Exe, ShellLink.TargetOf(r.Places.DesktopShortcut), "desktop shortcut by default");
         Check.True(!File.Exists(r.Places.Shortcut), "Start menu shortcut unchecked by default");
         Check.Equal($"\"{r.Places.Exe}\" --uninstall", (string)r.Registry.Get(Setup.UninstallKey, "UninstallString")!);
+        Check.Equal(AppEnv.Maker, (string)r.Registry.Get(Setup.UninstallKey, "Publisher")!);
+        Check.Equal(AppEnv.MakerPage, (string)r.Registry.Get(Setup.UninstallKey, "URLInfoAbout")!);
+        Check.Equal(AppEnv.MakerPage, (string)r.Registry.Get(Setup.UninstallKey, "HelpLink")!);
         Check.True(r.Registry.Get(Setup.RunKey, "BaseDeck") == null, "doesn't start at sign-in unasked");
         r.Registry.Set(Setup.RunKey, "BaseDeck", $"\"{r.Places.Exe}\" --minimized");
         r.Registry.Set(Setup.RunKey, "SomethingElse", "x");

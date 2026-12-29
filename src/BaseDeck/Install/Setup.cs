@@ -220,6 +220,8 @@ internal static class Setup
         r.Set(to.UninstallKey, "DisplayName", to.Title);
         r.Set(to.UninstallKey, "DisplayVersion", version);
         r.Set(to.UninstallKey, "Publisher", AppEnv.Maker);
+        r.Set(to.UninstallKey, "URLInfoAbout", AppEnv.MakerPage);
+        r.Set(to.UninstallKey, "HelpLink", AppEnv.MakerPage);
         r.Set(to.UninstallKey, "DisplayIcon", to.Exe);
         r.Set(to.UninstallKey, "InstallLocation", to.Target);
         r.Set(to.UninstallKey, "UninstallString", $"\"{to.Exe}\" --uninstall");

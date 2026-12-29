@@ -1,5 +1,14 @@
 # Changes
 
+## 1.1.3
+
+**Fixed & Hardened**
+
+- Recovers cleanly from aborted USB HID reads, stale device handles, and cut-off flash saves.
+- Preserves installer uninstall metadata before creating shortcuts and adds Overbuilt Works `URLInfoAbout` and `HelpLink` entries.
+- Hardens named-pipe command backpressure, COM/GDI/handle lifecycles, UTF-8 Sonar fallback, and installer defaults.
+- Digitally signed and RFC-3161 timestamped with Microsoft Azure Artifact Signing (`BaseDeck.exe`, `BaseDeck.dll`, and `BaseDeck-1.1.3-setup.exe`).
+
 ## 1.1.2
 
 **Better**

@@ -1,7 +1,7 @@
 <Project>
   <!-- What the program and its setup file have in common. The code signing service checks that they agree. -->
   <PropertyGroup>
-    <Version>1.1.2</Version>
+    <Version>1.1.3</Version>
     <Product>BaseDeck</Product>
     <!-- The name in Task Manager and in Windows' lists. -->
     <AssemblyTitle>BaseDeck</AssemblyTitle>

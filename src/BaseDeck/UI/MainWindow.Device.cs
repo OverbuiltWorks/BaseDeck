@@ -653,7 +653,8 @@ public partial class MainWindow
         }
     }
 
-    private bool _refreshing, _refreshAgain;
+    private Task _refreshing = Task.CompletedTask;
+    private bool _refreshAgain;
 
     /// <summary>One full reading after a burst of events, and never one from before our own last write.</summary>
     private async void RefreshSoon(int ms = 250)
@@ -676,36 +677,46 @@ public partial class MainWindow
         if (!_exiting && _dev != null) RefreshSoon();
     }
 
-    private async Task RefreshStateAsync()
+    /// <summary>
+    /// Read everything and show it. Done when a reading that began after this call is on screen: while one is under way,
+    /// another follows it, for everybody who has asked meanwhile.
+    /// </summary>
+    internal Task RefreshStateAsync()
     {
-        if (_refreshing) { _refreshAgain = true; return; }
-        _refreshing = true;
+        if (_refreshing.IsCompleted) return _refreshing = RefreshUntilDoneAsync();
+        _refreshAgain = true;
+        return _refreshing;
+    }
+
+    private async Task RefreshUntilDoneAsync()
+    {
+        do
+        {
+            _refreshAgain = false;
+            await RefreshOnceAsync();
+        } while (_refreshAgain && !_exiting);
+    }
+
+    private async Task RefreshOnceAsync()
+    {
+        var dev = _dev;
+        if (_exiting || dev == null) return;
         try
         {
-            do
-            {
-                _refreshAgain = false;
-                var dev = _dev;
-                if (_exiting || dev == null) return;
-                try
-                {
-                    int seq = _writeSeq;
-                    bool readOnly = dev.ReadOnlyReason != null;
-                    var s = await dev.ReadStateAsync();
-                    if (_exiting || _dev != dev || !s.Responding) return;
-                    if (seq != _writeSeq) { RefreshSoon(); return; }
-                    if (dev.ReadOnlyReason == null) _backup = HeadsetBackup.Keep(dev.ProductId, s, _backup) ?? _backup; // fills in what the headset couldn't tell while off
-                    ShowState(s);
-                    ShowBackup();
-                    ShowModelNotice(dev, s);
-                    _ = LookAtScreenAsync(); // this reading may have been the one that allows writing again
-                    if (readOnly && dev.ReadOnlyReason == null) await SettleDialAsync(s.SonarModeOn);
-                    await EndBlindTestAsync(); // if that failed before
-                }
-                catch (Exception e) { LogUnlessGone(e); }
-            } while (_refreshAgain && !_exiting);
+            int seq = _writeSeq;
+            bool readOnly = dev.ReadOnlyReason != null;
+            var s = await dev.ReadStateAsync();
+            if (_exiting || _dev != dev || !s.Responding) return;
+            if (seq != _writeSeq) { RefreshSoon(); return; }
+            if (dev.ReadOnlyReason == null) _backup = HeadsetBackup.Keep(dev.ProductId, s, _backup) ?? _backup; // fills in what the headset couldn't tell while off
+            ShowState(s);
+            ShowBackup();
+            ShowModelNotice(dev, s);
+            _ = LookAtScreenAsync(); // this reading may have been the one that allows writing again
+            if (readOnly && dev.ReadOnlyReason == null) await SettleDialAsync(s.SonarModeOn);
+            await EndBlindTestAsync(); // if that failed before
         }
-        finally { _refreshing = false; }
+        catch (Exception e) { LogUnlessGone(e); }
     }
 
     // ---- Writing ------------------------------------------------------------------------------
@@ -770,7 +781,9 @@ public partial class MainWindow
         if (BaseStation.Dragging) { ScheduleSave(); return; } // held still for a moment isn't let go
         _saves.Saved(Clock);
         SavedInGame();
-        if (!await RunDevice(d => d.SaveAsync(), save: false) && _dev != null) ScheduleSave(); // try again after the usual gap
+        if (await RunDevice(d => d.SaveAsync(), save: false)) return;
+        if (_dev != null) ScheduleSave(); // try again after the usual gap
+        else _unsavedWhenGone = true; // the connection ended first
     }
 
     // ---- Sleep, Modern Standby S0ix, USB hotplug, and other Windows users -----------------------
@@ -994,6 +1007,7 @@ public partial class MainWindow
                 _settings.Save();
             }
         }
+        else if (plan.Save) _unsavedWhenGone = true; // there was no time: after waking up
         if (result.ScreenOk && plan.NeedsScreen && !plan.DarkScreen) ScreenCare.NoteBack();
     }
 
@@ -1006,8 +1020,9 @@ public partial class MainWindow
         {
             var work = Task.Run(() => RunTeardownAsync(dev, plan, budgetMs));
             _ = work.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
-            if (work.Wait(budgetMs + 150)) CompleteTeardown(plan, work.Result);
-            else App.Log("The base station didn't answer within the teardown budget.");
+            if (work.Wait(budgetMs + 150)) { CompleteTeardown(plan, work.Result); return; }
+            App.Log("The base station didn't answer within the teardown budget.");
+            CompleteTeardown(plan, (false, false));
         }
         catch (AggregateException e) { LogUnlessGone(e.GetBaseException()); }
     }

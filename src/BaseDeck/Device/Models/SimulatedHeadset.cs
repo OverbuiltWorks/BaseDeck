@@ -56,6 +56,9 @@ internal sealed class SimulatedHeadset
 
     public void Unplug() { _cmd.Close(); _events.Close(); }
 
+    /// <summary>Windows ends a waiting read by itself, as it can when the port is reset or the PC wakes up.</summary>
+    public void AbortReads(bool events) => (events ? _events : _cmd).Abort();
+
     /// <summary>It reports something by itself, on the interface for that.</summary>
     public void Push(params byte[] d) => _events.Deliver(Full(Model.Family.EventReport, d));
     /// <summary>The same in a report that is no longer than what it says.</summary>
@@ -93,6 +96,7 @@ internal sealed class SimulatedHeadset
         public Channel Reopen() { _in = System.Threading.Channels.Channel.CreateUnbounded<byte[]>(); return this; }
         public void Deliver(byte[] report) => _in.Writer.TryWrite(report);
         public void Close() => _in.Writer.TryComplete(new IOException("The device is not connected."));
+        public void Abort() => _in.Writer.TryComplete(new OperationCanceledException());
 
         public Task WriteAsync(byte[] report, CancellationToken ct)
         {

@@ -177,11 +177,12 @@ internal static class Setup
 
     /// <param name="choices">Null: everything stays as it is.</param>
     /// <param name="before">The installed program it replaces, when that is in another folder.</param>
-    public static void Install(string source, SetupPlaces to, string version, SetupChoices? choices = null, string? before = null)
+    /// <returns>Shortcuts that were wanted but couldn't be made, in words for the user. The program works without them.</returns>
+    public static IReadOnlyList<string> Install(string source, SetupPlaces to, string version, SetupChoices? choices = null, string? before = null)
     {
         choices ??= SetupChoices.Now(to);
         source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source));
-        if (string.Equals(source, Path.GetFullPath(to.Target), StringComparison.OrdinalIgnoreCase)) return;
+        if (string.Equals(source, Path.GetFullPath(to.Target), StringComparison.OrdinalIgnoreCase)) return [];
         var files = OwnFiles(source, to.Id);
         var missing = files.Where(f => !File.Exists(Path.Combine(source, f))).ToList();
         if (missing.Count > 0) throw new FileNotFoundException($"The download is incomplete: {missing[0]} is missing. Extract it again.");
@@ -215,8 +216,6 @@ internal static class Setup
         try { if (Directory.Exists(old)) BringBack(old, to); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { App.Log(e); }
 
-        PutShortcut(to.Shortcut, choices.StartMenu, to, before);
-        PutShortcut(to.DesktopShortcut, choices.Desktop, to, before);
         var r = to.Registry;
         r.Set(to.UninstallKey, "DisplayName", to.Title);
         r.Set(to.UninstallKey, "DisplayVersion", version);
@@ -231,6 +230,19 @@ internal static class Setup
         // Someone who had it start at sign-in from another folder means this one from now on.
         if (choices.WithWindows) r.Set(RunKey, to.Id, $"\"{to.Exe}\" --minimized");
         else r.Delete(RunKey, to.Id);
+
+        // Last, because they can be refused: Windows' protection against ransomware covers the desktop, and a synced one can be away.
+        var refused = new List<string>();
+        foreach (var (file, wanted, name) in new[] { (to.DesktopShortcut, choices.Desktop, "Desktop"), (to.Shortcut, choices.StartMenu, "Start menu") })
+        {
+            try { PutShortcut(file, wanted, to, before); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or COMException)
+            {
+                App.Log(e);
+                if (wanted) refused.Add(name);
+            }
+        }
+        return refused;
     }
 
     /// <summary>

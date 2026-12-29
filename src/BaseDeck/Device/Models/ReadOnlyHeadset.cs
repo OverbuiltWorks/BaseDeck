@@ -70,10 +70,11 @@ internal sealed class ReadOnlyHeadset : IDisposable
                 else if (events && r[0] == Model.Family.EventReport) Event(r.AsSpan(1).ToArray());
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested) { }
         catch (Exception e)
         {
-            if (e is not (System.IO.IOException or ObjectDisposedException)) App.Log(e);
+            // Windows can also abort a read by itself, for example when the port is reset: as in NovaProDevice.
+            if (e is not (System.IO.IOException or ObjectDisposedException or OperationCanceledException)) App.Log(e);
             SignalDisconnect();
         }
     }

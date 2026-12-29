@@ -868,4 +868,67 @@ internal static class WindowTests
         Speech.Said -= Heard;
         Check.True(w.Notices.IsShown("backup") && said.Contains("Original headset settings restored."), "shown and spoken: " + string.Join(" | ", said));
     });
+
+    [Test] static Task AReadThatWindowsAbortsReconnects() => Run("{}", _ => { }, async r =>
+    {
+        await r.Connected();
+        r.Station!.AbortReads(events: true);
+        await Check.Eventually(() => r.Window.ConnText.Text != "Connected", "noticed", 3000);
+        await r.Connected();
+        r.Station.TurnKnob(10);
+        await Check.Eventually(() => r.Window.VolSlider.Value == VolumeBridge.RawToPercent(10), "events arrive again");
+    });
+
+    [Test] static Task WhoeverAsksForAReadingGetsOneFromAfterThat() => Run("{}", _ => { }, async r =>
+    {
+        await r.Connected();
+        await Task.Delay(500);
+        var (w, s) = (r.Window, r.Station!);
+        s.ReplyDelayMs = _ => 100;
+        var first = w.RefreshStateAsync();
+        long asked = Environment.TickCount64;
+        s.Written.Clear();
+        // The first reading has its answer about the sound settings, and goes on to the next question.
+        await Check.Eventually(() => s.Written.Any(x => x.Payload[0] == StationProtocol.SonarFlag), "the first reading is under way");
+        Check.True(!first.IsCompleted, "still reading");
+        s.Sidetone = 3;
+        await w.RefreshStateAsync();
+        Check.True(w.St3.IsChecked == true, "what is shown is from after the second one asked");
+        await first;
+    });
+
+    /// <summary>What was changed is still in the base station, but not in its flash: that is made up for at the next connection.</summary>
+    [Test] static Task ASaveThatIsCutShortIsMadeUpFor() => Run("{}", _ => { }, async r =>
+    {
+        await r.Connected();
+        var (w, s) = (r.Window, r.Station!);
+
+        // The cable is pulled while the save is on its way.
+        w.St3.IsChecked = true;
+        await Check.Eventually(() => s.Sidetone == 3, "changed");
+        s.WriteMs = 4000;
+        await Task.Delay(SaveSchedule.Quiet + TimeSpan.FromMilliseconds(700));
+        s.Unplug();
+        await Check.Eventually(() => w.ConnText.Text != "Connected", "noticed");
+        Check.Equal(0, s.Saves, "it didn't get there");
+        s.WriteMs = 0;
+        await r.Connected();
+        await Check.Eventually(() => s.Saves == 1, "saved after connecting", 40_000);
+    });
+
+    [Test] static Task ASaveThatDoesNotFitBeforeSleepIsMadeUpFor() => Run("{}", _ => { }, async r =>
+    {
+        await r.Connected();
+        var (w, s) = (r.Window, r.Station!);
+        w.St3.IsChecked = true;
+        await Check.Eventually(() => s.Sidetone == 3, "changed");
+        await Task.Delay(300); // the save is planned, and not due yet
+        s.WriteMs = 4000;
+        await w.PauseAsync("The PC is going to sleep", MainWindow.PauseReason.Sleep, budgetMs: 150);
+        Check.Equal(0, s.Saves, "there was no time");
+        s.WriteMs = 0;
+        await w.ResumeAsync(10, MainWindow.PauseReason.Sleep);
+        await r.Connected();
+        await Check.Eventually(() => s.Saves == 1, "saved after waking up", 10_000);
+    });
 }

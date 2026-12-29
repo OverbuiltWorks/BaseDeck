@@ -95,7 +95,7 @@ internal sealed class HearYourself(IVoiceDevices devices) : IDisposable
             // One volume for both, so that they can be compared.
             float volume = MathF.Min(Volume(before), Volume(after));
             var headset = devices.Outputs().FirstOrDefault(d => d.IsHeadset);
-            if (headset == null) { NoHeadset = true; Finish(job, TestState.Ready); return; }
+            if (headset == null) { Finish(job, TestState.Ready, noHeadset: true); return; }
 
             var sound = processed ? after : before;
             _all = sound.Length;
@@ -195,9 +195,10 @@ internal sealed class HearYourself(IVoiceDevices devices) : IDisposable
                 catch (Exception e)
                 {
                     var problem = (e as SoundDeviceException)?.Problem switch { SoundProblem.Blocked => VoiceState.Blocked, SoundProblem.InUse => VoiceState.InUse, SoundProblem.Gone => VoiceState.NoMicrophone, _ => VoiceState.Trouble };
-                    if (state != TestState.Recording) { problem = VoiceState.Trouble; NoHeadset = true; }
+                    bool playing = state != TestState.Recording;
+                    if (playing) problem = VoiceState.Trouble;
                     if (problem == VoiceState.Trouble) App.Log(e);
-                    Finish(job, _before != null ? TestState.Ready : TestState.Empty, problem);
+                    Finish(job, _before != null ? TestState.Ready : TestState.Empty, problem, noHeadset: playing);
                 }
                 finally { job.DisposeEnd(); }
             }) { IsBackground = true, Name = "Hear yourself" };
@@ -207,12 +208,13 @@ internal sealed class HearYourself(IVoiceDevices devices) : IDisposable
         Changed?.Invoke();
     }
 
-    private void Finish(Job job, TestState state, VoiceState? problem = null)
+    /// <summary>One that has been replaced by another says nothing any more.</summary>
+    private void Finish(Job job, TestState state, VoiceState? problem = null, bool noHeadset = false)
     {
         lock (_lock)
         {
             if (_job != job) return;
-            (State, Problem) = (state, problem);
+            (State, Problem, NoHeadset) = (state, problem, noHeadset);
         }
         Changed?.Invoke();
     }

@@ -177,7 +177,9 @@ public sealed partial class PresetLibrary
                 if (r.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Gone)
                     throw new FormatException("This preset is no longer shared, or the link is incomplete.");
                 if (!r.IsSuccessStatusCode) throw new FormatException($"SteelSeries' preset server returned an error ({(int)r.StatusCode}). Try again later.");
-                return await r.Content.ReadAsStringAsync(ct);
+                // JSON is UTF-8, whatever character set the server names: one that .NET doesn't know would be an error.
+                using var text = new StreamReader(await r.Content.ReadAsStreamAsync(ct), System.Text.Encoding.UTF8);
+                return await text.ReadToEndAsync(ct);
             }
             throw new FormatException("Too many redirects while fetching the link.");
         }

@@ -58,6 +58,9 @@ internal sealed class SimulatedStation
     /// <summary>The USB cable is pulled: reads end, writes fail.</summary>
     public void Unplug() { _cmd.Close(); _events.Close(); }
 
+    /// <summary>Windows ends a waiting read by itself, as it can when the port is reset or the PC wakes up. Nobody here asked for that.</summary>
+    public void AbortReads(bool events) => (events ? _events : _cmd).Abort();
+
     /// <summary>The station pushes an event, e.g. the knob (0x25) or noise control (0xBD).</summary>
     public void Push(params byte[] opcodeAndArgs)
     {
@@ -165,6 +168,7 @@ internal sealed class SimulatedStation
         public Channel Reopen() { _in = System.Threading.Channels.Channel.CreateUnbounded<byte[]>(); return this; }
         public void Deliver(byte[] report) => _in.Writer.TryWrite(report);
         public void Close() => _in.Writer.TryComplete(new IOException("The device is not connected."));
+        public void Abort() => _in.Writer.TryComplete(new OperationCanceledException());
 
         public async Task WriteAsync(byte[] report, CancellationToken ct)
         {

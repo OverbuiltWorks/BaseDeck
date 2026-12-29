@@ -425,4 +425,21 @@ internal static class InstallTests
         Check.Equal(false, SetupCommands.ShouldLaunch(quiet: true, null, startAgain: false), "quiet fresh install does not launch");
         Check.Equal(true, SetupCommands.ShouldLaunch(quiet: true, null, startAgain: true), "quiet update over running instance restarts");
     }
+
+    /// <summary>Windows' protection against ransomware keeps programs from writing to the desktop, and a synced one can be away.</summary>
+    [Test] static void AShortcutThatCannotBeMadeDoesNotUndoTheInstallation()
+    {
+        using var r = new Rig();
+        string blocked = Path.Combine(r.Root, "not a folder");
+        File.WriteAllText(blocked, "");
+        var places = r.Places with { Desktop = blocked };
+        r.Unpack("1", "a.dll");
+        var missing = Setup.Install(r.Download, places, "1", new(places.Programs, StartMenu: true, Desktop: true, WithWindows: false));
+        Check.Equal("Desktop", string.Join(",", missing), "what is told");
+        Check.True(SetupCommands.Installed(missing, places.Exe) is var said && said.Contains("Desktop") && said.Contains(places.Exe), "where the program is, too");
+        Check.True(!SetupCommands.Installed([], places.Exe).Contains("shortcut"), "nothing to say when all went well");
+        Check.True(File.Exists(places.Shortcut), "the other shortcut is made all the same");
+        Check.True(File.Exists(places.Exe), "the program is there");
+        Check.Equal($"\"{places.Exe}\" --uninstall", r.Registry.Get(Setup.UninstallKey, "UninstallString") as string, "and Windows can remove it");
+    }
 }

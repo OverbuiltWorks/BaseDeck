@@ -574,4 +574,33 @@ internal static class VoiceTests
         });
         File.Delete(ErrorLog.FilePath); // it was written down, as it should be
     }
+
+    /// <summary>Windows' list of outputs takes as long as the test wants.</summary>
+    private sealed class SlowOutputs(SimulatedVoice inner) : IVoiceDevices
+    {
+        public readonly ManualResetEventSlim Asked = new(false), Answer = new(false);
+        public SoundDevice[] Microphones() => inner.Microphones();
+        public SoundDevice[] Outputs() { Asked.Set(); Answer.Wait(5000); return []; }
+        public string? DefaultOutput() => inner.DefaultOutput();
+        public IMicrophoneStream OpenMicrophone(string id) => inner.OpenMicrophone(id);
+        public IOutputStream OpenOutput(string id) => inner.OpenOutput(id);
+        public string[] Listeners(string microphoneId) => inner.Listeners(microphoneId);
+        public IDisposable? BoostThread() => inner.BoostThread();
+    }
+
+    [Test] static async Task APlaybackThatWasEndedSaysNothingAboutTheNextRecording()
+    {
+        var d = new SlowOutputs(new SimulatedVoice(cable: false));
+        using var t = new HearYourself(d);
+        t.Record(null);
+        await Task.Delay(900);
+        t.Stop();
+        await Check.Eventually(() => t.State == TestState.Ready, "a recording");
+        t.Play(processed: false, new VoiceSettings(new VoicePreferences()));
+        Check.True(d.Asked.Wait(5000), "looks for the headset");
+        t.Record(null);
+        d.Answer.Set();
+        await Check.Eventually(() => t.Progress > 0, "records");
+        Check.True(t is { State: TestState.Recording, NoHeadset: false }, "no word about the headset's output while recording");
+    }
 }

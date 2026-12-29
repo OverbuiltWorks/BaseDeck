@@ -440,4 +440,49 @@ internal static class DeviceTests
         }
         if (System.IO.File.Exists(ErrorLog.FilePath)) System.IO.File.Delete(ErrorLog.FilePath);
     }
+
+    [Test] static async Task AReadThatWindowsAbortsEndsTheConnection()
+    {
+        foreach (bool events in new[] { false, true })
+        {
+            var sim = new SimulatedStation();
+            using var d = sim.Open();
+            await d.ReadStateAsync();
+            int gone = 0;
+            d.Disconnected += () => Interlocked.Increment(ref gone);
+            sim.AbortReads(events);
+            await Check.Eventually(() => Volatile.Read(ref gone) == 1, $"noticed ({(events ? "events" : "replies")})", 2000);
+
+            var headset = BaseDeck.Device.Models.SimulatedHeadset.Demo("nova7");
+            using var h = new BaseDeck.Device.Models.HeadsetFinder(new BaseDeck.Device.Models.SimulatedBus(headset)).Open(headset.Model)!;
+            Check.True(await h.StartAsync(), "read");
+            headset.AbortReads(events);
+            await Check.Eventually(() => h.Gone, $"noticed on a headset that is only read ({(events ? "events" : "replies")})", 2000);
+        }
+        // Letting go of it isn't losing it.
+        var closed = new SimulatedStation().Open();
+        int told = 0;
+        closed.Disconnected += () => Interlocked.Increment(ref told);
+        closed.Dispose();
+        await Task.Delay(100);
+        Check.Equal(0, Volatile.Read(ref told), "our own closing isn't reported");
+    }
+
+    [Test] static async Task QuestionsThatCannotBeSentEndTheConnectionToo()
+    {
+        var sim = new SimulatedStation();
+        using var d = sim.Open();
+        await d.ReadStateAsync();
+        int gone = 0, asked = 0;
+        d.Disconnected += () => Interlocked.Increment(ref gone);
+        sim.FailWrites = true; // the handle is stale, but the waiting read never ends
+        async Task Ask() { asked++; await Check.ThrowsAsync<System.IO.IOException>(async () => await d.ReadStationAsync(), "the caller is told"); }
+        while (asked < NovaProDevice.MaxSilence - 1) await Ask();
+        Check.Equal(0, Volatile.Read(ref gone), "a few failures aren't the end");
+        sim.FailWrites = false;
+        Check.True(await d.ReadStationAsync() != null, "it answers again");
+        sim.FailWrites = true;
+        for (asked = 0; asked < NovaProDevice.MaxSilence;) await Ask();
+        Check.Equal(1, Volatile.Read(ref gone), "so many in a row are");
+    }
 }

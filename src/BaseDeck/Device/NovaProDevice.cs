@@ -169,11 +169,12 @@ public sealed class NovaProDevice : IDisposable
                 }
             }
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested) { }
         catch (Exception e)
         {
-            // Unplugging ends the read with an I/O error: normal. Anything else is worth knowing about.
-            if (e is not (System.IO.IOException or ObjectDisposedException)) App.Log(e);
+            // Unplugging ends the read with an I/O error: normal. So does a port that is reset or wakes up, sometimes with "aborted",
+            // which looks as if we had cancelled it. Without a read nothing is heard any more. Anything else is worth knowing about.
+            if (e is not (System.IO.IOException or ObjectDisposedException or OperationCanceledException)) App.Log(e);
             SignalDisconnect();
         }
     }
@@ -232,6 +233,7 @@ public sealed class NovaProDevice : IDisposable
             {
                 try { await SendRawAsync(new[] { opcode }).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (!_cts.IsCancellationRequested) { Heard(opcode, false); return null; } // a hung USB port
+                catch (System.IO.IOException) { CountSilence(); throw; } // a stale handle, while the waiting read may never end
                 var reply = await AwaitReply(first, timeoutMs).ConfigureAwait(false);
                 if (reply != null && overdue)
                 {
@@ -268,8 +270,10 @@ public sealed class NovaProDevice : IDisposable
         if (_cts.IsCancellationRequested) return;
         _overdue[opcode] = true;
         // After sleep, or with a hung USB port, writes can keep "succeeding" while nothing ever comes back.
-        if (++_silence >= MaxSilence && _everAnswered) SignalDisconnect();
+        CountSilence();
     }
+
+    private void CountSilence() { if (++_silence >= MaxSilence && _everAnswered) SignalDisconnect(); }
 
     // ---- High-level operations ---------------------------------------------------------
 

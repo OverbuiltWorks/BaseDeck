@@ -38,7 +38,8 @@ internal static class SetupCommands
         bool ran = SingleInstance.Runs(AppEnv.InstanceName) || EarlierApp.InstanceName is { } earlier && SingleInstance.Runs(earlier);
         bool startAgain = quiet && ran && !Environment.IsPrivilegedProcess;
         if (!CloseRunning(quiet)) return 1;
-        try { Setup.Install(AppContext.BaseDirectory, places, Version, choices, moves ? before.Exe : null); }
+        IReadOnlyList<string> missing;
+        try { missing = Setup.Install(AppContext.BaseDirectory, places, Version, choices, moves ? before.Exe : null); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
             if (startAgain && File.Exists(places.Exe)) Start(places, quiet); // the version from before is still there
@@ -54,10 +55,16 @@ internal static class SetupCommands
             }
         }
         ReplaceEarlier(places, quiet);
-        if (ShouldLaunch(quiet, choices, startAgain)) Start(places, quiet);
-        else if (!quiet) UI.Prompt.Info($"BaseDeck {Version} is installed.", Title);
+        bool launch = ShouldLaunch(quiet, choices, startAgain);
+        if (!quiet && (!launch || missing.Count > 0)) UI.Prompt.Info(Installed(missing, places.Exe), Title, warning: missing.Count > 0);
+        if (launch) Start(places, quiet);
         return 0;
     }
+
+    /// <summary>What is said at the end.</summary>
+    /// <param name="missing">Shortcuts that couldn't be made: then the user has to know where the program is.</param>
+    internal static string Installed(IReadOnlyList<string> missing, string exe) => $"BaseDeck {Version} is installed."
+        + (missing.Count == 0 ? "" : $"\n\nWindows didn't allow this shortcut: {string.Join(", ", missing)}. You can open BaseDeck from {exe}.");
 
     internal static bool ShouldLaunch(bool quiet, SetupChoices? choices, bool startAgain) =>
         (!quiet && choices?.Launch == true) || startAgain;

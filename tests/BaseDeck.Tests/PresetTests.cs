@@ -289,4 +289,12 @@ internal static class PresetTests
         await Fails("can't be reached", new Server(_ => Text(new string(' ', 2 << 20))));
         Fresh();
     }
+
+    [Test] static async Task AStrangeCharacterSetDoesNotStopAnImport()
+    {
+        var content = new ByteArrayContent(Encoding.UTF8.GetBytes("""{"name":"Größe","data":{"parametricEQ":{"enabled":true,"filter1":{"enabled":true,"type":"peakingEQ","frequency":1000,"gain":3,"qFactor":1}}}}"""));
+        content.Headers.TryAddWithoutValidation("Content-Type", "application/json; charset=no-such-thing");
+        var p = await PresetLibrary.ImportShareLinkAsync(Link(Cdn), new Server(_ => new(HttpStatusCode.OK) { Content = content }));
+        Check.Equal("Größe", p.Name, "read as UTF-8, which JSON always is");
+    }
 }

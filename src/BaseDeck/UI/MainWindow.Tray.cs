@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Threading;
 using BaseDeck.Device;
 using Forms = System.Windows.Forms;
@@ -14,7 +15,10 @@ public partial class MainWindow
 
     private void CreateTray()
     {
-        _tray = new Forms.NotifyIcon { Icon = TrayIcon.Create(), Text = "BaseDeck", Visible = true };
+        var tray = _tray = new Forms.NotifyIcon { Text = "BaseDeck" };
+        _trayIcon = new TrayBatteryIcon(i => tray.Icon = i);
+        ShowTrayBattery();
+        _tray.Visible = true;
         var menu = new Forms.ContextMenuStrip();
         menu.Opening += (_, e) => { FillTrayMenu(menu.Items); ApplyTrayMenuTheme(menu); e.Cancel = false; };
         ApplyTrayMenuTheme(menu);
@@ -182,17 +186,22 @@ public partial class MainWindow
         ShowTrayBattery();
     }
 
-    private int? _trayBattery;
+    private TrayBatteryIcon? _trayIcon;
 
-    /// <summary>The headsets that are only read have nothing else to show than their battery, so the icon does too.</summary>
-    private void ShowTrayBattery()
+    /// <summary>What the icon shows: the level while a headset that tells it is on, otherwise nothing.</summary>
+    internal (int? Percent, bool Charging) TrayBattery => _settings.TrayBattery && _headsetOn && _hs.Battery is int level ? (level, _hs.Charging == true) : (null, false);
+
+    /// <summary>What is really in the tray, for the tests.</summary>
+    internal (int? Percent, bool Charging, int Size)? TrayIconShown => _trayIcon?.Shown;
+
+    private void ShowTrayBattery() { var (percent, charging) = TrayBattery; _trayIcon?.Show(percent, charging); }
+
+    private void OnTrayBatteryToggle(object sender, RoutedEventArgs e)
     {
-        int? now = _shownModel != null && _headsetOn ? _hs.Battery : null;
-        if (_tray == null || now == _trayBattery) return;
-        _trayBattery = now;
-        var old = _tray.Icon;
-        _tray.Icon = TrayIcon.Create(now);
-        old?.Dispose();
+        if (_loading) return;
+        _settings.TrayBattery = TrayBatteryCheck.IsChecked == true;
+        _settings.Save();
+        ShowTrayBattery();
     }
 
     private void CheckLowBattery(int battery, int? spare, bool online, bool charging, string? amount = null, bool swappable = true)

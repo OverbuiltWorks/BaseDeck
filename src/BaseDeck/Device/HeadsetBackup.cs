@@ -127,7 +127,6 @@ internal sealed class HeadsetBackup
 
 
     /// <summary>Send the remembered settings back. Values that weren't known, or that can't be set, are skipped.</summary>
-    /// <param name="turnedDown">Told the new volume if it was turned down, before the gain goes up.</param>
     public async Task RestoreAsync(NovaProDevice d)
     {
         if (CustomEq is { Length: Eq.HardwareEq.BandCount } eq) await d.SetCustomEqAsync(eq).ConfigureAwait(false);

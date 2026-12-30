@@ -311,6 +311,40 @@ internal static class LayoutTests
         Check.True(!r.Window.Welcome.StateText.Text.Contains("Nothing on it has been changed") && r.Window.Welcome.StateText.Text.Contains("Original settings"), r.Window.Welcome.StateText.Text);
     });
 
+    [Test] static Task TheWelcomeOffersToSpareTheScreen() => WindowTests.Run(null, _ => { }, async r =>
+    {
+        var (w, welcome) = (r.Window, r.Window.Welcome!);
+        await r.Connected();
+        await Check.Eventually(() => welcome.ScreenPart.IsVisible, "offered with a base station that has a screen");
+        Check.True(welcome.ScreenCheck.IsChecked == false && AppSettings.Load().ScreenOffMinutes == 0, "but not chosen for anybody");
+        Check.True(welcome.ScreenHint.Text.Contains("burn in") && welcome.ScreenHint.Text.Contains("10 minutes"), welcome.ScreenHint.Text);
+        welcome.ScreenCheck.IsChecked = true;
+        Click(welcome.ScreenCheck);
+        Check.True(AppSettings.Load().ScreenOffMinutes == 10 && w.BaseStation.Away.SelectedIndex == 2, "one click, also shown in Settings");
+        r.PcIdle = TimeSpan.FromMinutes(11);
+        w.SetLocked(false); // look now instead of in ten minutes
+        welcome.ScreenCheck.IsChecked = false;
+        Click(welcome.ScreenCheck);
+        Check.True(AppSettings.Load().ScreenOffMinutes == 0 && w.BaseStation.Away.SelectedIndex == 0, "and undone with another");
+        welcome.ScreenCheck.IsChecked = true;
+        Click(welcome.ScreenCheck);
+        w.EndWelcome();
+        Check.Equal(10, AppSettings.Load().ScreenOffMinutes, "kept after the welcome");
+    });
+
+    [Test] static Task TheWelcomeOffersNoScreenThatIsNotThere() => WindowTests.Run(null, r => r.Station = null, async r =>
+    {
+        var welcome = r.Window.Welcome!;
+        await Check.Eventually(() => r.Window.ConnText.Text == "Base station not found", "nothing connected");
+        Check.True(welcome.ScreenPart.Visibility == Visibility.Collapsed, "no base station");
+        r.Station = new Device.SimulatedStation();
+        await Check.Eventually(() => welcome.ScreenPart.IsVisible, "offered as soon as there is one", 8000);
+        var s = r.Station;
+        r.Station = null;
+        s.Unplug();
+        await Check.Eventually(() => welcome.ScreenPart.Visibility == Visibility.Collapsed, "and gone with it");
+    });
+
     [Test] static void TheTrayMessageFits() => Check.True(MainWindow.TrayHint.Length <= 255, "Windows cuts off longer ones");
 
     [Test] static Task TheSameThingHasTheSameName() => WindowTests.Run(null, r => r.Station!.HeadsetOn = false, async r =>

@@ -12,7 +12,7 @@ internal sealed record PluggedIn(bool Station, IReadOnlyList<HeadsetModel> Model
     public static readonly PluggedIn Nothing = new(false, [], []);
 }
 
-/// <summary>Finds and opens the headsets that are only read. Looking around opens nothing.</summary>
+/// <summary>Finds and opens the headsets other than the Nova Pro Wireless. Looking around opens nothing.</summary>
 internal sealed class HeadsetFinder(IHidBus bus)
 {
     public PluggedIn Look()
@@ -24,13 +24,14 @@ internal sealed class HeadsetFinder(IHidBus bus)
     }
 
     /// <summary>Open one of the models found. Null when it has gone since.</summary>
+    /// <param name="toWrite">Its owner wants to change something: also open one that has nothing to tell.</param>
     /// <exception cref="StationUnavailableException">It is there but can't be used; the message is for the user.</exception>
-    public ReadOnlyHeadset? Open(HeadsetModel model)
+    public ReadOnlyHeadset? Open(HeadsetModel model, bool toWrite = false)
     {
         var f = model.Family;
         var paths = bus.Paths(NovaProDevice.VendorId).Where(p => HeadsetIds.MayTouch(p) && HeadsetIds.FromPath(p) == model.Id).ToList();
         if (paths.Count == 0) return null;
-        if (f.Queries.Length == 0) return new(model, null, null); // nothing to ask, so nothing to open
+        if (f.Queries.Length == 0 && !toWrite) return new(model, null, null); // nothing to ask, so nothing to open
 
         List<HidDeviceInfo> At(string? usbInterface) => usbInterface == null ? [] :
             paths.Where(p => p.Contains("&" + usbInterface, StringComparison.OrdinalIgnoreCase)).Select(bus.Query).OfType<HidDeviceInfo>().ToList();

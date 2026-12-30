@@ -18,6 +18,8 @@ The Microsoft Store package stores these same files inside its private app data 
 
 **Microphone.** BaseDeck only opens your microphone while **Send my voice to other apps** is turned on or while recording a test clip (Windows shows its taskbar microphone indicator). Audio is processed locally in memory and is never saved to disk or transmitted. Test recordings are discarded when you leave the Microphone page.
 
+**Hotkeys.** Global hotkeys use Windows' own hotkey registration. Windows tells BaseDeck only when one of the key combinations you set is pressed. BaseDeck doesn't see or record anything else you type through them.
+
 **Running apps.** For the game/chat mix, BaseDeck inspects active Windows audio sessions on the headset output. For game profiles, once you've added at least one game, BaseDeck asks Windows which window currently has focus. Only the names and paths of apps you configure are stored in `settings.json`.
 
 **Deleting your data.** When uninstalling BaseDeck, you can check the option to delete all presets, settings, and backups. Uninstalling the Microsoft Store version deletes its app data automatically; use **Save a copy in Documents** first if you want to keep a backup.

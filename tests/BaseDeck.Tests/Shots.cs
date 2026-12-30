@@ -81,7 +81,7 @@ internal static class Shots
                 }
                 Theme.Force(null);
             }
-            if (filter == null || Want("model") || filter.StartsWith("model")) await ModelShots(folder, Want);
+            if (filter == null || Want("model") || filter.StartsWith("model") || filter.StartsWith("writes") || filter == "hotkeys") await ModelShots(folder, Want);
             if (Want("3dsound"))
             {
                 const string dolby = "{1459AC38-3875-49BF-BB59-0FE80F4D395D}";
@@ -232,11 +232,11 @@ internal static class Shots
     /// <summary>The headsets that are only read.</summary>
     private static async Task ModelShots(string folder, Func<string, bool> want)
     {
-        async Task Shot(string name, SimulatedBus bus, Func<MainWindow, Task>? then = null)
+        async Task Shot(string name, SimulatedBus bus, Func<MainWindow, Task>? then = null, string settings = "{}")
         {
             if (!want(name)) return;
             AppEnv.DataDir = Directory.CreateTempSubdirectory("BaseDeck-shots-").FullName;
-            File.WriteAllText(Path.Combine(AppEnv.DataDir, "settings.json"), "{}");
+            File.WriteAllText(Path.Combine(AppEnv.DataDir, "settings.json"), settings);
             var w = new MainWindow(new AppServices { OpenStation = () => null, Headsets = bus, Audio = new SimulatedAudio(), ShowTray = false, StartTime = TimeSpan.Zero, ReconnectEvery = TimeSpan.FromMilliseconds(300) });
             Ui.ShowOffScreen(w);
             await Ui.Idle(2500);
@@ -251,6 +251,27 @@ internal static class Shots
         await Shot("model-several", new SimulatedBus(SimulatedHeadset.Demo("nova3"), SimulatedHeadset.Demo("nova5x")));
         await Shot("model-settings", new SimulatedBus(SimulatedHeadset.Demo("nova7")), async w => { w.ShowPage(w.TabSettings); await Ui.Idle(200); });
         await Shot("model-small", new SimulatedBus(SimulatedHeadset.Demo("elite")), async w => { w.Width = w.MinWidth; w.Height = w.MinHeight; await Ui.Idle(300); });
+        const string elite = """{"ExperimentalWrites":["2270"]}""";
+        await Shot("writes-page", new SimulatedBus(SimulatedHeadset.Demo("elite")), async w => { w.PageModel.WriteBox(0xBD)!.SelectedIndex = 2; await Ui.Idle(1000); }, elite);
+        await Shot("writes-off", new SimulatedBus(SimulatedHeadset.Demo("nova7gen2")), async w => { w.ShowPage(w.TabSettings); await Ui.Idle(200); w.WritesCard.BringIntoView(); await Ui.Idle(200); });
+        await Shot("writes-settings", new SimulatedBus(SimulatedHeadset.Demo("elite")), async w =>
+        {
+            w.PageModel.WriteBox(0xBD)!.SelectedIndex = 2;
+            await Ui.Idle(1000);
+            (w.Width, w.Height) = (w.MinWidth, w.MinHeight);
+            w.ShowPage(w.TabSettings);
+            await Ui.Idle(200);
+            w.WritesCard.BringIntoView();
+            await Ui.Idle(200);
+        }, elite);
+        await Shot("hotkeys", new SimulatedBus(), async w =>
+        {
+            w.ShowPage(w.TabSettings);
+            w.HotkeysCard.KeysButton(Input.HotkeyAction.MixToGame).RaiseEvent(new(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            await Ui.Idle(200);
+            w.HotkeysCard.BringIntoView();
+            await Ui.Idle(200);
+        }, """{"Hotkeys":{"NextPreset":"Ctrl+Alt+Right","MicMute":"Ctrl+Alt+Shift+PageDown","NoiseControl":"Alt+F9"}}""");
         var gone = new SimulatedBus(SimulatedHeadset.Demo("nova7"));
         await Shot("model-gone", gone, async _ => { var h = gone.Headsets[0]; gone.Swap(); h.Unplug(); await Ui.Idle(1000); });
         var wrong = new SimulatedBus();
@@ -277,17 +298,26 @@ internal static class Shots
         }
         if (want("model-trayicon"))
         {
-            using var all = new System.Drawing.Bitmap(5 * 72, 72);
+            // Every state at the sizes for 100, 125, 150, 200 and 300 %, on a dark and on a light taskbar, four times as large.
+            (int? Level, bool Charging)[] states = [(null, false), (100, false), (88, false), (50, false), (25, false), (12, false), (0, false), (12, true), (62, true), (100, true)];
+            int[] sizes = [16, 20, 24, 32, 48];
+            using var all = new System.Drawing.Bitmap(states.Length * 200, sizes.Sum(s => s * 4 + 16) * 2);
             using var g = System.Drawing.Graphics.FromImage(all);
             g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
-            int x = 4;
-            foreach (int? level in new int?[] { null, 100, 50, 25, 0 })
-            {
-                using var icon = TrayIcon.Create(level);
-                using var bmp = icon.ToBitmap();
-                g.DrawImage(bmp, new System.Drawing.Rectangle(x, 4, 64, 64));
-                x += 72;
-            }
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+            int y = 0;
+            foreach (int back in new[] { 0x1C1C1C, 0xF3F3F3 })
+                foreach (int size in sizes)
+                {
+                    using (var brush = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(255, back >> 16, back >> 8 & 255, back & 255))) g.FillRectangle(brush, 0, y, all.Width, size * 4 + 16);
+                    for (int i = 0; i < states.Length; i++)
+                    {
+                        using var icon = states[i].Level is int level ? TrayIcon.CreateBattery(level, states[i].Charging, size) : TrayIcon.Create(size);
+                        using var bmp = icon.ToBitmap();
+                        g.DrawImage(bmp, new System.Drawing.Rectangle(i * 200 + 4, y + 8, size * 4, size * 4));
+                    }
+                    y += size * 4 + 16;
+                }
             all.Save(Path.Combine(folder, "model-trayicon.png"));
         }
     }

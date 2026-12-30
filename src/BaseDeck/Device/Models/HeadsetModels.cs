@@ -4,13 +4,14 @@ using BaseDeck.Eq;
 namespace BaseDeck.Device.Models;
 
 /// <summary>
-/// The headsets that are only read. The byte layouts are facts collected from HeadsetControl, Linux-Arctis-Manager, Arctis Sound
+/// The headsets that are only read until their owner allows more. The byte layouts are facts collected from HeadsetControl, Linux-Arctis-Manager, Arctis Sound
 /// Manager, the Linux kernel, Hushdeck, arctis-omni-linux, headroom, NovaConnect and others, checked against captures where there are
 /// any; no code was taken. In the decoders, byte 0 is the opcode, so the numbers are one lower than in notes that count the report id.
 /// </summary>
 internal static class HeadsetModels
 {
-    // Set one of these to true only after an owner of such a headset has tried its commands. Nothing else enables them.
+    // Set one of these to true only after an owner of such a headset has tried its commands. Until then an owner can allow them for
+    // the own headset, under Settings: see ReadOnlyHeadset.AllowWritesAsync.
     private const bool OwnerHasTestedNovaProWired = false;
     private const bool OwnerHasTestedNovaElite = false;
     private const bool OwnerHasTestedNovaProOmni = false;
@@ -62,7 +63,7 @@ internal static class HeadsetModels
                 if (d.Slice(19, 3).IndexOfAnyExceptInRange((byte)0, (byte)100) >= 0 || d[23] > 100 || d[24] > 100) return "mix levels out of range";
                 var f = m.Family;
                 r.Link = HeadsetLink.On;
-                f.Put(r, 0x25, d[2]); f.Put(r, 0x27, d[3]); f.Put(r, 0x37, d[16]); f.Put(r, 0x39, d[17]); f.Put(r, 0x43, d[18]);
+                f.Put(r, 0x25, d[2]); f.Put(r, 0x27, d[3]); f.Put(r, 0x37, d[16]); f.Put(r, 0x39, d[17]); f.Put(r, 0x43, d[18]); f.Put(r, 0x2E, d[5]);
                 r.Mix = (d[19], d[20]);
                 ShowBasePreset(r, d[5], HardwareEq.AsBands(d.Slice(6, 10).ToArray().Select(HardwareEq.Decode).ToArray()));
                 return null;
@@ -92,6 +93,7 @@ internal static class HeadsetModels
 
     private static void ShowBasePreset(HeadsetReading r, int number, IReadOnlyList<ParametricBand>? custom)
     {
+        r.CustomSlot = custom;
         r.EqName = number < BasePresets.Length ? BasePresets[number] : "Another preset";
         // The base tells only the curve of the Custom slot. Flat is known; the shape of the others isn't.
         r.Eq = number == 4 ? custom : number == 0 ? HardwareEq.AsBands(new double[HardwareEq.BandCount]) : null;
@@ -218,6 +220,7 @@ internal static class HeadsetModels
         ],
         // Only the Custom slot (4): the others ignore the bands.
         EncodeEq = (name, bands) => [new([0x1B, 0x04, .. "CUSTOM"u8, .. EqFormat.Name(name, 61), .. TenthsElite.Encode(bands)], Feature: true)],
+        EqParts = [new([0x1B, 0x04, .. "CUSTOM"u8], 61, TenthsElite)],
     };
 
     private static HeadsetPower? ElitePower(int code) => code switch { 2 => HeadsetPower.Charging, 4 => HeadsetPower.PluggedIn, 8 => HeadsetPower.OnBattery, _ => null };
@@ -281,7 +284,7 @@ internal static class HeadsetModels
         new(0xB3, "In a Bluetooth call", Range(0, 2), Call),
     ];
 
-    // The first generation can't tell its settings, so there is nothing to put back: one more reason only to read it.
+    // The first generation can't tell its settings, so there is nothing to put back: its owner is told so before writing to it.
     private static readonly HeadsetFamily Nova7Gen1 = new()
     {
         Name = "Nova 7, first generation", Plug = "USB dongle", Interface = "mi_03", EventInterface = "mi_05", Quarters = true, Poll = TimeSpan.FromSeconds(60), OwnerHasTested = OwnerHasTestedNova7Gen1,
@@ -306,8 +309,8 @@ internal static class HeadsetModels
             }),
         ],
         Event = (m, d, r) => DongleEvent(m, d, r, most: 0, showBattery: false),
-        Commands = [],
-        Settings = [],
+        // The settings and the save are the same in both generations, so they fit whichever it is. The EQ isn't, so there is none.
+        Commands = [SaveCommand],
     };
 
     // Opcode 27 applies an EQ here; it is a volume limiter on the Nova 5 and 3. After a save the headset is deaf for 1.5 s.
@@ -345,6 +348,7 @@ internal static class HeadsetModels
         Settings = Nova7Settings,
         Commands = [SaveCommand],
         EncodeEq = (name, bands) => [new([0xA7, 0x00, 0x01, .. EqFormat.Name(name, 33)], 30), new([0x33, 0x00, .. TenthsOrNone.Encode(bands)], 30), new([0x27])],
+        EqParts = [new([0xA7, 0x00, 0x01], 33), new([0x33, 0x00], Bands: TenthsOrNone), new([0x27])],
     };
 
     /// <summary>Bands, microphone volume, sidetone and limiter in one reply: the Nova 5 and 3 Wireless.</summary>
@@ -359,6 +363,8 @@ internal static class HeadsetModels
 
     private static Func<string, IReadOnlyList<ParametricBand>, EqMessage[]> NameThenBands(EqFormat format) => (name, bands) =>
         [new([0xA5, 0x00, 0x01, .. EqFormat.Name(name, 33)], 600), new([0x33, .. format.Encode(bands)])];
+
+    private static EqPart[] NameThenBandsParts(EqFormat format) => [new([0xA5, 0x00, 0x01], 33), new([0x33], Bands: format)];
 
     // Owners hear crackling when this one is asked regularly, and it reports every change by itself: no polling, ever.
     // 35 is its wireless mode, not a save: HeadsetControl sends it after every change, which this list must not copy.
@@ -382,7 +388,7 @@ internal static class HeadsetModels
             new(0x35, "Wireless mode", Switch, v => v == 0 ? "Range" : "Speed"),
         ],
         Commands = [SaveCommand],
-        EncodeEq = NameThenBands(HalfDb),
+        EncodeEq = NameThenBands(HalfDb), EqParts = NameThenBandsParts(HalfDb),
     };
 
     private static readonly HeadsetFamily Nova3Wireless = new()
@@ -419,14 +425,15 @@ internal static class HeadsetModels
             new(0x35, "Longer range", Switch, OnOff),
         ],
         Commands = [SaveCommand],
-        EncodeEq = NameThenBands(Tenths),
+        EncodeEq = NameThenBands(Tenths), EqParts = NameThenBandsParts(Tenths),
     };
 
-    // Sources don't agree on how this one wants to be spoken to, and it has nothing to tell but a version number. So nothing is sent.
+    // Sources don't agree on how this one wants to be spoken to, and it has nothing to tell but a version number. So nothing is asked,
+    // and it is only opened when its owner has allowed writing.
     private static readonly HeadsetFamily Nova3 = new()
     {
         Name = "Nova 3 wired", Plug = "headset", Interface = "mi_04", Report = 0x06, Length = 64, Wireless = false, OwnerHasTested = OwnerHasTestedNova3,
-        Settings = [new(0x37, "Microphone volume", Range(1, 10)), new(0x39, "Sidetone", Range(0, 3)), new(0xAE, "Mute light", Range(0, 3))],
+        Settings = [new(0x37, "Microphone volume", Range(1, 10), Of(10)), new(0x39, "Sidetone", Range(0, 3), LowToHigh), new(0xAE, "Mute light", Range(0, 3), OffOr(3))],
         Commands = [.. Many("EQ", 0x33, 6, 8, 32), SaveCommand],
     };
 

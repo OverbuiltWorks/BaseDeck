@@ -83,8 +83,9 @@ internal static class VoiceTests
         double ms = Delay(false), gated = Delay(true);
         Console.WriteLine($"      {ms:0} ms from microphone to cable, {gated:0} with silence between words, without what Windows and the cable add");
         Check.True(ms is > 20 and < 90, $"delay {ms:0} ms");
-        // The microphone page promises 0.1 to 0.2 seconds, and another 0.2 with this.
-        Check.True(gated - ms is > 190 and < 210, $"delay {gated:0} ms with silence between words");
+        // The microphone page promises 0.1 to 0.2 seconds, and another 0.05 with this.
+        Check.Equal(50, Gate.LookaheadMs, "how far the gate looks ahead");
+        Check.True(gated - ms is > 45 and < 55, $"delay {gated:0} ms with silence between words");
     }
 
     [Test] static void ADeviceThatFallsSilentIsNoticed()

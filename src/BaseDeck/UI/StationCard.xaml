@@ -50,11 +50,12 @@
       <Grid Style="{StaticResource Row}">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>
         <TextBlock Text="Game audio during phone calls" Style="{StaticResource Label}"/>
-        <UniformGrid Columns="3" Grid.Column="1" VerticalAlignment="Center">
+        <Grid Grid.Column="1" VerticalAlignment="Center">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition/></Grid.ColumnDefinitions>
           <RadioButton x:Name="CallNothing" AutomationProperties.Name="Game audio during phone calls: unchanged" Content="Unchanged" Style="{StaticResource Seg}" GroupName="call" Checked="OnChoice"/>
-          <RadioButton x:Name="CallQuieter" AutomationProperties.Name="Game audio during phone calls: quieter" Content="Quieter" Style="{StaticResource Seg}" GroupName="call" Checked="OnChoice"/>
-          <RadioButton x:Name="CallMute" AutomationProperties.Name="Game audio during phone calls: muted" Content="Muted" Style="{StaticResource Seg}" GroupName="call" Checked="OnChoice"/>
-        </UniformGrid>
+          <RadioButton x:Name="CallQuieter" Grid.Column="1" AutomationProperties.Name="Game audio during phone calls: quieter" Content="Quieter" Style="{StaticResource Seg}" GroupName="call" Checked="OnChoice"/>
+          <RadioButton x:Name="CallMute" Grid.Column="2" AutomationProperties.Name="Game audio during phone calls: muted" Content="Muted" Style="{StaticResource Seg}" GroupName="call" Checked="OnChoice"/>
+        </Grid>
       </Grid>
       <Grid Style="{StaticResource Row}">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="{StaticResource Right}"/></Grid.ColumnDefinitions>

@@ -95,23 +95,29 @@ internal sealed class VoiceEq
 /// <summary>
 /// Silence between words. It opens for a voice, not for loudness, so a keyboard doesn't open it. The probability rises
 /// only 30 to 60 ms after a soft first sound like S or F has begun. So while the gate is on, the sound waits for it, and
-/// the start of a word isn't cut. Next to a loud fan the probability takes longer, and a little of the start may be lost.
+/// hardly anything is missing from the start of a word. Next to a loud fan the probability takes longer, up to 190 ms, and
+/// the softest first sounds may be lost: waiting that long for them would be heard by everybody in every conversation.
 /// </summary>
 internal sealed class Gate
 {
     public const float Open = 0.4f, StayOpen = 0.25f;
     /// <summary>Closed is very quiet, not dead silent: that sounds like a lost connection.</summary>
     public const float Closed = 0.01f;
-    /// <summary>200 ms: beside a fan, it takes the network up to 190 ms to be sure that a word has begun.</summary>
-    private const int Ahead = 20;
+    /// <summary>How long the sound waits for the guess.</summary>
+    public const int LookaheadMs = 50;
+    private const int Ahead = LookaheadMs * VoiceChain.Rate / 1000 / VoiceChain.Frame;
     /// <summary>How many samples later the sound comes out while the gate is on.</summary>
     public const int Delay = Ahead * VoiceChain.Frame;
     /// <summary>300 ms, and as much as the sound is late, or the ends of words would be cut.</summary>
     private const int HoldFrames = 30 + Ahead;
-    private static readonly float Up = Step(0.002), Down = Step(0.06);
+    /// <summary>
+    /// The gain follows its aim quickly but never at once, so it has no corners, whenever the aim turns around: with little time to
+    /// wait the gate often opens in the middle of a sound, where a sudden change would be a click. 90 % open after 16 ms.
+    /// </summary>
+    private static readonly float Up = Step(0.004), Down = Step(0.06), Follow = Step(0.004);
 
     private readonly float[] _late = new float[Delay], _voices = new float[Ahead];
-    private float _gain = 1;
+    private float _aim = 1, _gain = 1;
     private int _hold = HoldFrames, _at;
     private bool _wasOn;
 
@@ -125,14 +131,15 @@ internal sealed class Gate
         if (!on || voice >= Open || (_hold > 0 && voice >= StayOpen)) _hold = HoldFrames;
         else if (_hold > 0) _hold--;
         float to = _hold > 0 ? 1 : Closed;
-        if (_gain == to && to == 1) return belongs;
-        float step = to > _gain ? Up : Down;
+        if (_gain == to && _aim == to && to == 1) return belongs;
+        float step = to == 1 ? Up : Down;
         for (int i = 0; i < x.Length; i++)
         {
-            _gain += (to - _gain) * step;
+            _aim += (to - _aim) * step;
+            _gain += (_aim - _gain) * Follow;
             x[i] *= _gain;
         }
-        if (Math.Abs(_gain - to) < 1e-4f) _gain = to;
+        if (Math.Abs(_gain - to) < 1e-4f && Math.Abs(_aim - to) < 1e-4f) _gain = _aim = to;
         return belongs;
     }
 
@@ -156,7 +163,7 @@ internal sealed class Gate
         return on ? before : voice;
     }
 
-    public void Reset() { _gain = 1; _hold = HoldFrames; Array.Clear(_late); Array.Clear(_voices); }
+    public void Reset() { _aim = _gain = 1; _hold = HoldFrames; Array.Clear(_late); Array.Clear(_voices); }
 }
 
 /// <summary>

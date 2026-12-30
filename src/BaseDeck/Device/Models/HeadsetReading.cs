@@ -22,6 +22,10 @@ internal sealed record HeadsetReading
     /// <summary>The owner typed that name.</summary>
     public bool EqNameIsOwn { get; set; }
     public IReadOnlyList<ParametricBand>? Eq { get; set; }
+    /// <summary>What a base station keeps in its Custom slot, also while it plays another preset. Null for headsets without slots.</summary>
+    public IReadOnlyList<ParametricBand>? CustomSlot { get; set; }
+    /// <summary>The curve that writing an EQ replaces.</summary>
+    public IReadOnlyList<ParametricBand>? OwnEq => CustomSlot ?? Eq;
     public string? Firmware { get; set; }
     /// <summary>Single settings by the opcode they belong to; <see cref="HeadsetFamily.Settings"/> says what they mean.</summary>
     public ImmutableDictionary<byte, int> Values { get; set; } = ImmutableDictionary<byte, int>.Empty;

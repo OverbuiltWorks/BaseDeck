@@ -10,6 +10,8 @@ public sealed class AppSettings
     public bool VolumeBridge { get; set; } = true;
     public bool ShowVolumePopup { get; set; } = true;
     public bool LowBatteryAlert { get; set; } = true;
+    /// <summary>The tray icon is the battery's level as a number while a headset that tells it is on.</summary>
+    public bool TrayBattery { get; set; } = true;
     public string? LastPreset { get; set; }
     /// <summary>Category and name of the last preset; LastPreset alone comes from older versions.</summary>
     public string? LastPresetKey { get; set; }
@@ -28,6 +30,10 @@ public sealed class AppSettings
     public List<string> ModelNoticeSeen { get; set; } = new();
     /// <summary>Product id of the headset that was only read last, so that its page is shown while it isn't plugged in; null for a Nova Pro Wireless.</summary>
     public string? LastModel { get; set; }
+    /// <summary>Product ids of the headsets whose owner has allowed commands that nobody has tried on real hardware yet.</summary>
+    public List<string> ExperimentalWrites { get; set; } = new();
+    /// <summary>Global hotkeys: the name of the action and the keys, like "MicMute": "Ctrl+Alt+M". None unless the user has chosen some.</summary>
+    public Dictionary<string, string> Hotkeys { get; set; } = new();
 
     /// <summary>What the headset played before a blind comparison; null once it is back.</summary>
     public EqBefore? EqBeforeBlindTest { get; set; }
@@ -70,6 +76,8 @@ public sealed class AppSettings
             var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new();
             s.Favorites ??= new();
             s.ModelNoticeSeen ??= new();
+            s.ExperimentalWrites ??= new();
+            s.Hotkeys ??= new();
             s.Voice ??= new();
             s.Games = GameProfile.Checked(s.Games);
             if (s.MadeInGame is not { Path: not null, Gains.Length: Eq.HardwareEq.BandCount }) s.MadeInGame = null;

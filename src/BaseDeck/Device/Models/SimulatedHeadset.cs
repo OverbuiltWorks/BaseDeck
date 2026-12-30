@@ -77,10 +77,58 @@ internal sealed class SimulatedHeadset
 
     private byte[] _feature = [];
 
-    private void Handle(byte[] report)
+    // How it takes commands. What the real ones do is only known from other projects' notes; this is what those say.
+    /// <summary>Every command, from the opcode on.</summary>
+    public ConcurrentQueue<byte[]> Commands { get; } = new();
+    /// <summary>Takes a command in and does nothing with it.</summary>
+    public bool IgnoresCommands;
+    /// <summary>Windows reports an error for every command, while questions are still answered.</summary>
+    public bool RefusesCommands;
+    /// <summary>Instead of the usual effect.</summary>
+    public Action<byte[]>? OnCommand;
+
+    private void Obey(byte[] d)
+    {
+        Commands.Enqueue(d);
+        if (OnCommand != null) { OnCommand(d); return; }
+        if (IgnoresCommands) return;
+        if (Places(Model.Family.Name).FirstOrDefault(p => p.Opcode == d[0]) is { Question: { } question } at && Replies.TryGetValue(question, out var reply))
+        {
+            var changed = (byte[])reply.Clone();
+            if (at.Switch > 0) { changed[at.Switch] = d[1]; changed[at.Value] = d[2]; }
+            else changed[at.Value] = d[1];
+            Replies[question] = changed;
+        }
+        void Copy(string question, int to, ReadOnlySpan<byte> bytes) { if (Replies.TryGetValue(question, out var old)) { var n = new byte[Math.Max(old.Length, to + bytes.Length)]; old.CopyTo(n, 0); bytes.CopyTo(n.AsSpan(to)); Replies[question] = n; } }
+        switch (Model.Family.Name, d[0])
+        {
+            case ("Nova Pro wired", 0x33): Copy("20", 6, d.AsSpan(1, 10)); break;
+            case ("Nova Elite" or "Nova Pro Omni", 0x1B): Copy("20", 1, d.AsSpan(1 + 1 + 6 + 61, 60)); break;
+            case ("Nova 7, second generation", 0x33): Copy("3200", 2, d.AsSpan(2, 60)); break;
+            case ("Nova 7, second generation", 0xA7): Copy("A600", 2, d.AsSpan(2, 34)); break;
+            case ("Nova 5" or "Nova 3 Wireless", 0x33): Copy("20", 1, d.AsSpan(1, 60)); break;
+        }
+    }
+
+    /// <summary>Where the replies hold what a command sets, and the switch in front of it if there is one. Written down apart from the decoders, so that the two check each other.</summary>
+    private static (byte Opcode, string Question, int Value, int Switch)[] Places(string family) => family switch
+    {
+        "Nova Pro wired" => [(0x27, "20", 3, 0), (0x2E, "20", 5, 0), (0x37, "20", 16, 0), (0x39, "20", 17, 0), (0x43, "20", 18, 0), (0x85, "80", 2, 0)],
+        "Nova Elite" or "Nova Pro Omni" =>
+        [
+            (0xB2, "B0", 1, 0), (0xB3, "B0", 2, 0), (0xB9, "B0", 7, 0), (0xBD, "B0", 9, 0), (0xBF, "B0", 10, 0), (0xC1, "B0", 11, 0), (0xB8, "B0", 15, 0),
+            (0x27, "20", 143, 0), (0x37, "20", 145, 0), (0x43, "20", 147, 0), (0x38, "20", 146, 169), (0x39, "20", 170, 171), (0x3C, "20", 165, 164), (0x85, "80", 2, 0),
+        ],
+        "Nova 7, second generation" => [(0x37, "20", 1, 0), (0x39, "20", 2, 0), (0x3A, "20", 3, 0), (0xA3, "A0", 1, 0), (0xAE, "A0", 2, 0), (0xB2, "B0", 7, 0), (0xB3, "B0", 8, 0)],
+        "Nova 5" or "Nova 3 Wireless" => [(0x37, "20", 61, 0), (0x39, "20", 62, 0), (0x27, "20", 63, 0), (0xA3, "A0", 1, 0), (0xAE, "A0", 2, 0)],
+        _ => [], // the others can't tell
+    };
+
+    private void Handle(byte[] report, bool feature = false)
     {
         Written.Enqueue(report);
         if (Written.Count > 1000) Written.TryDequeue(out _);
+        if (feature || !Model.Family.Queries.Any(q => report.AsSpan(1).StartsWith(q.Payload) && !report.AsSpan(1 + q.Payload.Length).ContainsAnyExcept((byte)0))) { Obey(report[1..]); return; }
         var q = Model.Family.Queries.FirstOrDefault(q => q.Answers(report.AsSpan(1)));
         if (q == null || !Replies.TryGetValue(Convert.ToHexString(q.Payload), out var reply)) return;
         if (Corrupt != null) reply = Corrupt((byte[])reply.Clone());
@@ -103,7 +151,17 @@ internal sealed class SimulatedHeadset
             if (owner.FailWrites || _in.Reader.Completion.IsCompleted) return Task.FromException(new IOException("The device is not connected."));
             var full = new byte[info.OutputLength];
             report.CopyTo(full, 0);
+            if (owner.RefusesCommands && !owner.Model.Family.MayAsk(report.AsSpan(1))) return Task.FromException(new IOException("A device attached to the system is not functioning."));
             owner.Handle(full);
+            return Task.CompletedTask;
+        }
+
+        public Task SetFeatureAsync(byte[] report, CancellationToken ct)
+        {
+            if (owner.FailWrites || _in.Reader.Completion.IsCompleted) return Task.FromException(new IOException("The device is not connected."));
+            if (owner.RefusesCommands) return Task.FromException(new IOException("Windows couldn't send the report (error 31)."));
+            if (report.Length != info.FeatureLength) return Task.FromException(new IOException("This isn't the device that was opened."));
+            owner.Handle(report, feature: true);
             return Task.CompletedTask;
         }
 

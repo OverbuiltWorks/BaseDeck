@@ -16,6 +16,8 @@ Made by [Overbuilt Works](https://overbuiltworks.com). Questions: support@overbu
 - **Microphone.** Noise removal, voice EQ, and loudness leveling for Discord and other voice apps.
 - **3D sound.** Toggle Windows Sonic for the headset in one click.
 - **Base station.** Blank the OLED screen when you're away to prevent burn-in, and adjust screen brightness, Bluetooth, wireless mode, and line out.
+- **Battery in the tray.** The tray icon shows the headset's battery percentage as a number, with clear low-battery and charging states.
+- **Global hotkeys.** Switch EQ presets, mute the mic, toggle ANC/Transparency, or shift the game/chat mix while a game is in front.
 - **Working Windows volume.** Keyboard volume keys, Windows sliders, and scrolling over the taskbar speaker icon control the headset's real volume.
 - **Battery.** Shows both headset and spare battery levels in the main window and system tray, with alerts at 25% and 12%.
 - **Automatic backup.** BaseDeck saves your headset's original settings before making any changes, and lets you restore them in one click.
@@ -27,8 +29,8 @@ Made by [Overbuilt Works](https://overbuiltworks.com). Questions: support@overbu
 | Arctis Nova Pro Wireless, PC / PlayStation version (USB `1038:12E0`), firmware 0000.003.082 | Developed and tested on real hardware |
 | Arctis Nova Pro Wireless, Xbox version (`12E5`, `225D`) | Expected to work, not tested on real hardware. Connect to the PC USB input; Windows doesn't expose HID controls in Xbox mode |
 | Arctis Nova Pro Wireless on other firmware | BaseDeck validates the base station's responses first. If anything looks unfamiliar, it stays read-only |
-| Nova Pro wired, Nova Elite, Nova Pro Omni, Nova 7, Nova 5, Nova 3 Wireless | Read-only for now (battery, settings, and EQ as reported by the device). Write support stays disabled until an owner tests it. [Details](docs/other-headsets.md) |
-| Nova 3 wired | Detected only |
+| Nova Pro wired, Nova Elite, Nova Pro Omni, Nova 7, Nova 5, Nova 3 Wireless | Read-only by default (battery, settings, and EQ as reported by the device). Owners can turn on experimental writes in Settings. [Details](docs/other-headsets.md) |
+| Nova 3 wired | Detected only, with the same experimental writes |
 
 Requires 64-bit Windows 11 (Windows 10 version 1903 and later should work, though untested). Connect the base station via USB. BaseDeck follows Windows display scaling, not the separate **Text size** setting.
 
@@ -49,9 +51,13 @@ Uninstalling BaseDeck leaves your headset's current settings in place. If you wa
 
 **No headset handy?** Run `BaseDeck.exe --demo` (or click **Open demo** in Settings) to try the full interface with a simulated headset without touching real hardware.
 
-**When BaseDeck needs to run.** Hardware EQ and headset settings stay stored on the base station even after you close BaseDeck. Windows volume control, game/chat mix, game profiles, mic processing, OLED blanking, and low-battery alerts require it running in the system tray. Check **Start with Windows, in the tray** in Settings to keep those active.
+**When BaseDeck needs to run.** Hardware EQ and headset settings stay stored on the base station even after you close BaseDeck. Windows volume control, game/chat mix, game profiles, mic processing, OLED blanking, low-battery alerts, and global hotkeys require it running in the system tray. Check **Start with Windows, in the tray** in Settings to keep those active.
 
 **Keyboard shortcuts:** Ctrl+F searches presets, Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z) undo and redo EQ edits, Ctrl+S saves the current curve, Enter re-applies the selected preset, F2 renames custom presets, and Ctrl+1 through Ctrl+5 switch tabs. Right-click any preset for more options.
+
+**Global hotkeys** work while another app or game is in front. Set them under **Settings > Global hotkeys**: next and previous EQ preset (cycles through your favorites if you have at least two, otherwise all presets), mic mute, ANC/Transparency, and the game/chat mix in 10% steps. None are set by default. Use at least two of Ctrl, Alt, and Shift, or a function key with one of them. If another app already uses the keys, BaseDeck says so and keeps your previous hotkey. EQ and noise control hotkeys need the Arctis Nova Pro Wireless; mic mute and mix work with every supported headset.
+
+**Battery on the tray icon.** While the headset is on, the tray icon shows its battery percentage: amber at 30% or less, red at 15% or less, and green with a bolt while charging. The Nova Pro Wireless reports its battery in steps of about 12%. Turn it off with **Show the battery percentage on the tray icon** in Settings. If Windows hides the icon, drag it out of the **^** menu onto the taskbar.
 
 ## Game and chat mix
 
@@ -91,7 +97,7 @@ Windows doesn't let a regular desktop app appear as a microphone directly, so ro
 
 - All processing runs locally on your PC. The mic is only active while routing is enabled or while recording a test clip (Windows shows its taskbar mic icon). Keeping routing enabled may prevent automatic sleep.
 - Routing adds about 0.1 to 0.2 seconds of latency. If you exit BaseDeck, apps listening to the cable won't receive mic audio until you launch BaseDeck again.
-- Works best on steady noise like fans and mic hiss; background voices, music, and sharp impacts are harder to suppress. To block keyboard typing, also enable **Silence between words** (mutes the mic when you stop speaking and adds about 0.2 seconds of delay).
+- Works best on steady noise like fans and mic hiss; background voices, music, and sharp impacts are harder to suppress. To block keyboard typing, also enable **Silence between words** (mutes the mic when you stop speaking and adds about 0.05 seconds of delay; next to a loud fan, very soft first sounds of a word may be cut off).
 
 ## 3D sound
 
@@ -103,7 +109,7 @@ Enabling **Windows Sonic** in Settings helps in games that output surround chann
 
 ![The settings](docs/pictures/settings.png)
 
-The OLED display stays lit day and night and can burn in over time. BaseDeck can blank it after 5, 10, or 30 minutes of inactivity, when Windows is locked, while the PC sleeps, and at shutdown (when BaseDeck starts with Windows). Pressing a key, moving the mouse, using an Xbox controller, turning the dial, or powering on the headset wakes it. This feature is off until you enable it.
+The OLED display stays lit day and night and can burn in over time. BaseDeck can blank it after 5, 10, or 30 minutes of inactivity, when Windows is locked, while the PC sleeps, and at shutdown (when BaseDeck starts with Windows). Pressing a key, moving the mouse, using an Xbox controller, turning the dial, or powering on the headset wakes it. This feature is off until you enable it, either on the setup screen or in Settings.
 
 - The base station has no dedicated "screen off" command, so BaseDeck draws an all-black frame (on OLED, black pixels emit no light). Exiting BaseDeck restores the normal display; after a crash or canceled shutdown, it recovers the next time BaseDeck starts.
 - The screen stays awake while using an Xbox controller (or any controller Windows sees as one) and while any app from the Games page is running. Videos and non-Xbox controllers don't count as activity, so the screen may blank during playback without affecting audio.
@@ -149,11 +155,12 @@ BaseDeck collects no data. The only time it connects to the internet is when you
 |---|---|
 | `src/BaseDeck/Device/StationProtocol.cs` | Whitelisted base station commands and valid value ranges |
 | `src/BaseDeck/Device/NovaProDevice.cs` | USB HID transport: command pacing, reply matching, reading and writing |
-| `src/BaseDeck/Device/Models/` | Read-only support for other Arctis Nova headsets |
+| `src/BaseDeck/Device/Models/` | Other Arctis Nova headsets: reading, and experimental writes with backup and read-back |
 | `src/BaseDeck/Device/Simulated*.cs` | Simulated hardware for demo mode and automated tests |
 | `src/BaseDeck/Eq/HardwareEq.cs` | 10-band EQ model and curve fitting for imported presets (filter Q is assumed, so match numbers are estimates) |
 | `src/BaseDeck/Presets/BuiltInPresets.cs` | Built-in presets |
 | `src/BaseDeck/Audio/` | Windows volume bridge and per-app game/chat mixer |
+| `src/BaseDeck/Input/` | Global hotkeys |
 | `src/BaseDeck/Games/` | Active window tracking and per-game profile switching |
 | `src/BaseDeck/Sound/` | Mic cleanup, noise removal, binaural 3D preview, and blind test audio |
 | `src/BaseDeck/Install/`, `src/Setup/` | Installer and uninstaller |

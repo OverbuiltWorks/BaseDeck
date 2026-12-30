@@ -70,10 +70,22 @@ public partial class WelcomePage : UserControl
         OutputBtn.Visibility = _outputAdvice != null ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>Offered only where there is a screen that BaseDeck can turn off.</summary>
+    /// <param name="minutes">How long after the last sign of anybody; 0 is never.</param>
+    internal void ShowScreen(bool offer, int minutes)
+    {
+        ScreenPart.Visibility = offer ? Visibility.Visible : Visibility.Collapsed;
+        ScreenCheck.IsChecked = minutes > 0;
+        ScreenHint.Text = $"The OLED screen can burn in when it's lit all day. This blanks it after {(minutes > 0 ? minutes : AwayMinutes)} minutes without activity and when Windows is locked. Any key or the dial wakes it. You can change the time in Settings.";
+    }
+
+    /// <summary>What the switch here chooses.</summary>
+    internal const int AwayMinutes = 10;
+
     /// <summary>With a headset that is only shown there is no sound to choose and no volume to take over.</summary>
     internal void OnlyShown(bool only)
     {
         SoundCard.Visibility = KeysPart.Visibility = only ? Visibility.Collapsed : Visibility.Visible;
-        StartHint.Text = only ? "BaseDeck needs to run in the tray to show battery status." : "BaseDeck needs to run in the tray for volume keys and low-battery alerts.";
+        StartHint.Text = only ? "BaseDeck needs to run in the tray to show battery status." : "BaseDeck needs to run in the tray for volume keys, screen blanking, and low-battery alerts.";
     }
 }

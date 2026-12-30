@@ -146,7 +146,7 @@
             <CheckBox x:Name="GateCheck" Margin="0,10,0,0" Checked="OnOption" Unchecked="OnOption">
               <TextBlock Text="Silence between words" TextWrapping="Wrap"/>
             </CheckBox>
-            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="26,2,0,0" Text="Mutes the mic when you aren't speaking to block keyboard noise. Adds about 0.2 seconds of delay."/>
+            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="26,2,0,0" Text="Mutes the mic when you aren't speaking to block keyboard noise. Adds about 0.05 seconds of delay."/>
             <Button x:Name="MoreBtn" Content="More" Style="{StaticResource Small}" Margin="0,12,0,0" Click="OnMore"/>
 
             <StackPanel x:Name="MorePanel" Visibility="Collapsed">

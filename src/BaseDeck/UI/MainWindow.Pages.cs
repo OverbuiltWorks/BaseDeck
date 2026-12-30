@@ -43,11 +43,13 @@ public partial class MainWindow
         StartGames();
         StartMic();
         StartStation();
+        StartHotkeys();
         Spatial.Start(_services);
     }
 
     private void StopPages()
     {
+        StopHotkeys();
         StopStation();
         StopGames();
     }

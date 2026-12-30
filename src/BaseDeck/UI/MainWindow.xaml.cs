@@ -63,6 +63,7 @@ public partial class MainWindow : Window
     {
         _services = services;
         PopUp = (title, text) => { if (!_exiting) (_osd ??= new VolumeOsd()).ShowMessage(title, text); };
+        HotkeyTold = (title, text) => (_osd ??= new VolumeOsd()).ShowBrief(title, text);
         _micLevel = new MicLevel(services.Audio);
         _reconnect.Interval = services.ReconnectEvery;
         DropDowns.Start();
@@ -199,6 +200,7 @@ public partial class MainWindow : Window
             BridgeCheck.IsChecked = _settings.VolumeBridge;
             PopupCheck.IsChecked = _settings.ShowVolumePopup;
             BatteryAlertCheck.IsChecked = _settings.LowBatteryAlert;
+            TrayBatteryCheck.IsChecked = _settings.TrayBattery;
         });
         ShowStartup();
         ShowAbout();
@@ -376,13 +378,12 @@ public partial class MainWindow : Window
         if (_tray != null)
         {
             Theme.Changed -= UpdateTrayMenuTheme;
-            var icon = _tray.Icon;
             var menu = _tray.ContextMenuStrip;
             _tray.Visible = false;
-            _tray.Icon = null;
+            _trayIcon?.Dispose();
+            _trayIcon = null;
             _tray.ContextMenuStrip = null;
             _tray.Dispose();
-            icon?.Dispose();
             menu?.Dispose();
             _tray = null;
         }

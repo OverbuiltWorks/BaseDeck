@@ -19,7 +19,7 @@ public partial class MainWindow
     {
         bool store = _services.FromStore, installed = store || AppEnv.Demo || SetupCommands.RunsInstalled;
         AboutText.Text = $"BaseDeck {SetupCommands.Version}{(AppEnv.Demo && !store ? " (demo mode with a simulated headset)" : installed ? ". Uninstall from Windows Settings > Apps." : " (portable mode, running from its extracted folder).")}\n" +
-            "Made for the SteelSeries Arctis Nova Pro Wireless. Other Arctis Nova models are supported read-only until an owner tests write commands.\n" +
+            "Made for the SteelSeries Arctis Nova Pro Wireless. Other Arctis Nova models are read-only unless you turn on experimental writes.\n" +
             "Free and open source under the MIT license. Not affiliated with or endorsed by SteelSeries.";
         InstallBtn.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
         DemoBtn.Visibility = AppEnv.Demo ? Visibility.Collapsed : Visibility.Visible;

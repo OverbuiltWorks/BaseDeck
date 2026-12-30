@@ -42,6 +42,8 @@ internal sealed record AppServices
     /// <summary>The clipboard: text to it (false when another program keeps it busy), and from it.</summary>
     public Func<string, bool> Copy { get; init; } = _ => true;
     public Func<string?> Paste { get; init; } = () => null;
+    /// <summary>Global hotkeys. Simulated unless told otherwise, so no test takes keys from anybody.</summary>
+    public Func<Input.IHotkeyHost> Hotkeys { get; init; } = () => new Input.SimulatedHotkeys();
     /// <summary>For the tests: answers instead of the internet when a share link is imported.</summary>
     public Func<System.Net.Http.HttpMessageHandler>? Web { get; init; }
     /// <summary>Plays the music of the blind comparison.</summary>
@@ -81,6 +83,7 @@ internal sealed record AppServices
         Programs = () => new WindowsPrograms(),
         Spatial = new WindowsSpatialSound(),
         PlaySound = SpatialPlayer.Play,
+        Hotkeys = () => new Input.WindowsHotkeys(),
         Copy = UI.ImportDialog.CopyText,
         Paste = UI.ImportDialog.PasteText,
         Voice = new Sound.WasapiVoice(),
@@ -99,9 +102,9 @@ internal sealed record AppServices
             var bus = new SimulatedBus();
             if (headset == "wrongport") bus.Add(0x2246);
             else bus.Headsets.Add(SimulatedHeadset.Demo(headset));
-            return new() { OpenStation = () => null, Headsets = bus, Audio = new SimulatedAudio(), Copy = UI.ImportDialog.CopyText, Paste = UI.ImportDialog.PasteText, ScreenOf = UI.MonitorHelper.RoomFor };
+            return new() { OpenStation = () => null, Headsets = bus, Audio = new SimulatedAudio(), Copy = UI.ImportDialog.CopyText, Paste = UI.ImportDialog.PasteText, ScreenOf = UI.MonitorHelper.RoomFor, Hotkeys = () => new Input.WindowsHotkeys() };
         }
         var station = new SimulatedStation();
-        return new() { OpenStation = station.Open, Audio = new SimulatedAudio(), Copy = UI.ImportDialog.CopyText, Paste = UI.ImportDialog.PasteText, OpenLink = UI.MainWindow.OpenWithWindows, Programs = SimulatedPrograms.Demo, ScreenOf = UI.MonitorHelper.RoomFor };
+        return new() { OpenStation = station.Open, Audio = new SimulatedAudio(), Copy = UI.ImportDialog.CopyText, Paste = UI.ImportDialog.PasteText, OpenLink = UI.MainWindow.OpenWithWindows, Programs = SimulatedPrograms.Demo, ScreenOf = UI.MonitorHelper.RoomFor, Hotkeys = () => new Input.WindowsHotkeys() };
     }
 }

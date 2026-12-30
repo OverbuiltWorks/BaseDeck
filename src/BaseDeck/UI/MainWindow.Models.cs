@@ -5,8 +5,8 @@ using BaseDeck.Device.Models;
 
 namespace BaseDeck.UI;
 
-// Headsets other than the Nova Pro Wireless: they are shown, never changed. While one is connected _dev is null, so nothing
-// in the rest of the window can write to it, and the volume bridge has nothing to drive.
+// Headsets other than the Nova Pro Wireless: they are shown, and changed only when their owner has allowed it (MainWindow.Writes.cs).
+// While one is connected _dev is null, so nothing in the rest of the window can write to it, and the volume bridge has nothing to drive.
 public partial class MainWindow
 {
     private ReadOnlyHeadset? _model;      // the connected one
@@ -24,6 +24,9 @@ public partial class MainWindow
         _finder = new HeadsetFinder(_services.Headsets);
         PageModel.ReportRequested += CopyReport;
         PageModel.AgainRequested += AskAgain;
+        PageModel.ChangeRequested += ChangeOnModel;
+        PageModel.EqRequested += PutOnModel;
+        PageModel.SaveRequested += SaveOnModel;
         if (_settings.LastModel is string id && ushort.TryParse(id, System.Globalization.NumberStyles.HexNumber, null, out var pid) && HeadsetModels.Find(pid) is { } last)
         {
             ShowConnection("Bad", "Not plugged in"); // as far as is known yet
@@ -56,7 +59,16 @@ public partial class MainWindow
 
         var model = _pluggedIn.Models[0];
         ReadOnlyHeadset? h;
-        try { h = await Task.Run(() => finder.Open(model)); }
+        bool toWrite = WritesChosen(model);
+        try { h = await Task.Run(() => finder.Open(model, toWrite)); }
+        catch (StationUnavailableException e) when (toWrite && model.Family.Queries.Length == 0)
+        {
+            // It is only opened to write to it. Without that, there is still what it always shows.
+            if (_exiting || _paused) return true;
+            ShowModelPage(model);
+            BackToReadOnly(model, $"it can't be opened ({e.Message.TrimEnd('.')})");
+            h = await Task.Run(() => finder.Open(model));
+        }
         catch (StationUnavailableException e)
         {
             if (_exiting || _paused) return true;
@@ -77,6 +89,7 @@ public partial class MainWindow
             // A dial being turned sends dozens of these: show the last one, not all.
             if (Interlocked.Exchange(ref _modelChanged, 1) == 0) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { _modelChanged = 0; if (_model == h) ShowModel(); });
         };
+        h.WritesStopped += why => Dispatcher.BeginInvoke(() => OnWritesStopped(h, why));
         h.Disconnected += () => Dispatcher.BeginInvoke(() => OnModelGone(h));
         _volumePoll.Stop(); // there is no volume to follow
         Notices.Remove("connection");
@@ -146,6 +159,7 @@ public partial class MainWindow
     {
         if (_model is not { } h) return;
         _model = null;
+        _writesTried = null;
         _modelAsked = false;
         h.Dispose();
         if (!_exiting) _volumePoll.Start();
@@ -198,10 +212,12 @@ public partial class MainWindow
         // Neither works with a headset that nothing is written to.
         BridgeCard.Visibility = BackupCard.Visibility = BaseStation.Visibility = model == null ? Visibility.Visible : Visibility.Collapsed;
         BatteryPill.Visibility = model is { Family.Wireless: false } ? Visibility.Collapsed : Visibility.Visible;
-        BatteryAlertCheck.Visibility = model is { Family.TellsBattery: false } ? Visibility.Collapsed : Visibility.Visible;
+        BatteryAlertCheck.Visibility = TrayBatteryCheck.Visibility = model is { Family.TellsBattery: false } ? Visibility.Collapsed : Visibility.Visible;
         ShowModel();
         ShowMixDial();
         PageMic.ShowReadOnlyModel(model != null);
+        Notices.Remove("writes");
+        SayWrites("");
         Spatial.Use(model?.Id);
         ShowGame();
         LookForMixOutputSoon();
@@ -211,6 +227,7 @@ public partial class MainWindow
     private void ShowModel()
     {
         ShowWelcomeState();
+        ShowWrites();
         if (_shownModel is not { } m) return;
         var h = _model;
         var r = h?.Reading;

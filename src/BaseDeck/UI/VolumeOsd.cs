@@ -78,6 +78,14 @@ public sealed class VolumeOsd : Window
         Appear(7);
     }
 
+    /// <summary>What a hotkey did: gone as quickly as a volume level, and never in place of something more important.</summary>
+    public void ShowBrief(string title, string text)
+    {
+        if (ShowingPriorityMessage) return;
+        Fill(title, text);
+        Appear(1.8);
+    }
+
     internal void Fill(string title, string text)
     {
         _label.Text = title;

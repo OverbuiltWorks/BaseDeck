@@ -31,6 +31,10 @@
             <CheckBox x:Name="KeysCheck"><TextBlock Text="Let Windows volume and media keys control the headset" TextWrapping="Wrap"/></CheckBox>
             <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="26,3,0,12" Text="Without this, Windows volume controls don't affect this headset."/>
           </StackPanel>
+          <StackPanel x:Name="ScreenPart" Visibility="Collapsed">
+            <CheckBox x:Name="ScreenCheck"><TextBlock Text="Turn the base station's screen off when I'm away" TextWrapping="Wrap"/></CheckBox>
+            <TextBlock x:Name="ScreenHint" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="26,3,0,12"/>
+          </StackPanel>
           <CheckBox x:Name="StartCheck"><TextBlock Text="Start with Windows, in the tray" TextWrapping="Wrap"/></CheckBox>
           <TextBlock x:Name="StartHint" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="26,3,0,0"/>
         </StackPanel>

@@ -475,7 +475,7 @@ internal static class ModelTests
                    Bad(0x12EC, 0x33, 7, 20, 20, 20, 20, 20) && Bad(0x2206, 0x39, -1), "out of range");
         var elite = HeadsetModels.Find(0x2270)!.Family;
         Check.True(!elite.AllCommands.Any(c => c.Opcode == 0x09) && !HeadsetModels.Find(0x2290)!.Family.AllCommands.Any(c => c.Opcode == 0x39), "what only one of the two has");
-        Check.True(HeadsetModels.Find(0x2258)!.Family.AllCommands.Count() == 0, "none for the one that isn't understood");
+        Check.True(!HeadsetModels.Find(0x2258)!.Family.AllCommands.Any(c => c.Opcode == 0x33) && HeadsetModels.Find(0x2258)!.Family.EncodeEq == null, "only what both generations share for the one whose generation isn't known");
         Check.True(elite.IsWrite([0x27, 1]) && !elite.IsWrite([0x27, 2]) && !elite.IsWrite([0x27]) && !elite.IsWrite([0x27, 1, 0]) && !elite.IsWrite([]), "recognised");
     }
 
@@ -793,19 +793,6 @@ internal static class ModelTests
         Check.Equal(null, a.Check(25, null, true, false, "about 25%", swappable: false));
         Check.Equal("Battery is nearly empty. Plug in the headset's USB-C cable.", a.Check(0, null, true, false, "nearly empty", swappable: false));
         Check.Equal("12% left. Your spare battery in the base station is at 100% if you want to swap it.", new BatteryAlert().Check(12, 100, true, false));
-    }
-
-    [Test] static void TheTrayIconShowsTheBattery()
-    {
-        using var plain = TrayIcon.Create();
-        foreach (int level in new[] { 0, 25, 50, 100 })
-        {
-            using var icon = TrayIcon.Create(level);
-            Check.True(icon.Size == plain.Size, "same size");
-            using var bmp = icon.ToBitmap();
-            int y = bmp.Height - 2, lit = Enumerable.Range(0, bmp.Width).Count(x => bmp.GetPixel(x, y) is { A: > 200 } c && c.R + c.G + c.B > 200);
-            Check.Near(level / 100.0 * (bmp.Width - 2), lit, 1.5);
-        }
     }
 
     [Test] static async Task EveryDemoStartsAndNoneIsTheRealThing()

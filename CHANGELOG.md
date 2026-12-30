@@ -1,5 +1,20 @@
 # Changes
 
+## 1.1.4
+
+**New**
+
+- Battery percentage on the tray icon: the headset's level as a number, amber at 30% and red at 15% or less, and green with a bolt while charging. It's on by default, switches back to the BaseDeck icon when the headset is off, and can be turned off in Settings.
+- Global hotkeys for the next and previous EQ preset, mic mute, ANC/Transparency, and the game/chat mix. None are set until you choose them in Settings, and BaseDeck tells you when another app already uses the keys.
+- Experimental writes for the other Arctis Nova models: owners can turn on write commands for their own headset in Settings. BaseDeck backs up the current settings first where the model can report them, only sends documented values, checks each change, and goes back to read-only at the first unexpected answer. These commands haven't been confirmed on real hardware.
+- The setup screen offers to turn off the base station's OLED screen when you're away, to prevent burn-in.
+
+**Better**
+
+- **Silence between words** now adds 0.05 seconds of delay instead of 0.2, and opens and closes more smoothly. Next to a loud fan, very soft first sounds of a word may be cut off.
+- The tray icon stays sharp when the display scale changes while BaseDeck is running.
+- "Unchanged" is no longer cut off under **Game audio during phone calls**.
+
 ## 1.1.3
 
 **Fixed & Hardened**

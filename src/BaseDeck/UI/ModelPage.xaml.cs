@@ -1,7 +1,9 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Shapes;
 using BaseDeck.Device.Models;
+using BaseDeck.Presets;
 
 namespace BaseDeck.UI;
 
@@ -11,7 +13,7 @@ namespace BaseDeck.UI;
 /// <param name="CanReport">It is plugged in, even if it can't be read.</param>
 internal sealed record ModelView(HeadsetModel Model, HeadsetReading? Reading, string Status, string Dot, IReadOnlyList<HeadsetModel> Others, bool GgRunning, bool CanAskAgain, bool CanReport);
 
-/// <summary>Takes the place of the Headset page for models that are only read: plain facts, no controls.</summary>
+/// <summary>Takes the place of the Headset page for the other models: plain facts, and controls only once their owner has allowed them.</summary>
 public partial class ModelPage : UserControl
 {
     internal event Action? ReportRequested, AgainRequested;
@@ -81,6 +83,7 @@ public partial class ModelPage : UserControl
         VolumeText.Text = f.Plug == "base station" ? "Adjust volume with the headset dial. We haven't confirmed yet whether Windows volume controls work with this model, so please mention that in your test report."
             : "Controlled by Windows volume.";
         Collapse(GgText, !v.GgRunning);
+        ShowMode();
         OthersText.Text = v.Others.Count == 0 ? "" : $"Also plugged in: {string.Join(", ", v.Others.Select(o => o.Name).Distinct())}. BaseDeck shows one headset at a time. " +
             $"Unplug the {m.Name}'s {f.Plug} to view the other.";
         Collapse(OthersText, v.Others.Count == 0);
@@ -91,6 +94,100 @@ public partial class ModelPage : UserControl
             : f.ReadsOnce && r?.Link != null ? "Battery updates automatically. Click Refresh after changing EQ or settings in another app." : "";
         Collapse(AgainNote, AgainNote.Text.Length == 0);
     }
+
+    // ---- Experimental writes ---------------------------------------------------------------------
+
+    internal event Action<WriteControl, int>? ChangeRequested;
+    internal event Action<EqPreset>? EqRequested;
+    internal event Action? SaveRequested;
+
+    private readonly Dictionary<byte, (WriteControl Control, ComboBox Box)> _writes = new();
+    private ComboBox? _eqBox;
+    private (HeadsetModel Model, IReadOnlyList<EqPreset> Presets)? _writesFor;
+    private bool _writing, _filling;
+
+    internal ComboBox? WriteBox(byte opcode) => _writes.TryGetValue(opcode, out var w) ? w.Box : null;
+    internal ComboBox? EqBox => _eqBox;
+
+    private void ShowMode()
+    {
+        ModeTitle.Text = _writing ? "Experimental writes are on" : "Read-only for now";
+        ModeText.Text = _writing ? "You turned on write commands that nobody has confirmed on this model yet. BaseDeck goes back to read-only if the headset answers unexpectedly. You can turn this off in Settings."
+            : "BaseDeck only reads from this headset until an owner tests write commands on real hardware. Nothing on it is changed. If you'd like to help test them, turn on experimental writes in Settings.";
+        GgText.Text = _writing ? "SteelSeries GG is running too, so it may overwrite what you change here. Quit GG while you test."
+            : "SteelSeries GG is running too. That's fine in read-only mode since BaseDeck doesn't write to the headset.";
+    }
+
+    /// <param name="on">Commands may go out. Otherwise there is nothing to choose.</param>
+    internal void ShowWrites(HeadsetModel m, bool on, ReadOnlyHeadset? h, IReadOnlyList<EqPreset> presets)
+    {
+        if (_writing != on) { _writing = on; SayWrite(""); }
+        ShowMode();
+        Collapse(WriteCard, !on);
+        if (!on) { ClearWrites(); return; }
+        if (_writesFor is not { } made || made.Model != m || !ReferenceEquals(made.Presets, presets)) BuildWrites(m, presets);
+        bool there = h?.Reading.Link == HeadsetLink.On;
+        _filling = true;
+        foreach (var (opcode, (control, box)) in _writes)
+        {
+            box.IsEnabled = there;
+            // What isn't told stays as it was chosen here.
+            if (!box.IsDropDownOpen && h != null && h.Reading.Values.TryGetValue(opcode, out int now)) box.SelectedIndex = Array.IndexOf(control.Values, now);
+        }
+        _filling = false;
+        if (_eqBox != null) _eqBox.IsEnabled = there;
+        SaveBtn.IsEnabled = there;
+    }
+
+    private void ClearWrites()
+    {
+        if (_writesFor == null) return;
+        _writesFor = null;
+        _writes.Clear();
+        _eqBox = null;
+        WriteRows.Children.Clear();
+        WriteRows.RowDefinitions.Clear();
+    }
+
+    private void BuildWrites(HeadsetModel m, IReadOnlyList<EqPreset> presets)
+    {
+        ClearWrites();
+        _writesFor = (m, presets);
+        ComboBox Row(string label, IEnumerable<string> choices)
+        {
+            int row = WriteRows.RowDefinitions.Count;
+            WriteRows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var name = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 8) };
+            var box = new ComboBox { ItemsSource = choices.ToList(), Margin = new Thickness(0, 0, 0, 8), MinHeight = 28 };
+            AutomationProperties.SetName(box, label);
+            Grid.SetRow(name, row); Grid.SetRow(box, row); Grid.SetColumn(box, 1);
+            WriteRows.Children.Add(name);
+            WriteRows.Children.Add(box);
+            return box;
+        }
+        if (m.Family.CanWriteEq)
+        {
+            var box = _eqBox = Row("EQ preset", presets.Select(p => p.Name).Prepend("Choose a preset…"));
+            box.SelectedIndex = 0;
+            box.SelectionChanged += (_, _) => { if (box.SelectedIndex > 0) EqRequested?.Invoke(presets[box.SelectedIndex - 1]); };
+        }
+        foreach (var c in m.Controls)
+        {
+            var box = Row(c.Label, c.Values.Select(c.Text));
+            box.SelectionChanged += (_, _) => { if (!_filling && box.SelectedIndex >= 0) ChangeRequested?.Invoke(c, c.Values[box.SelectedIndex]); };
+            _writes[c.Opcode] = (c, box);
+        }
+        Collapse(SaveBtn, !m.Family.CanSave);
+    }
+
+    internal void SayWrite(string text)
+    {
+        Collapse(WriteStatus, text.Length == 0);
+        WriteStatus.Text = text;
+        WriteStatus.SayAgain();
+    }
+
+    private void OnSave(object sender, RoutedEventArgs e) => SaveRequested?.Invoke();
 
     internal void FocusPrimary(Control fallback)
     {

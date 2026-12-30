@@ -34,6 +34,7 @@ internal static class WindowTests
         public Action? BeforeStart;
         public Games.IPrograms Programs = new Games.SimulatedPrograms();
         public Games.GameTimes GameTimes = Games.GameTimes.Default;
+        public Input.IHotkeyHost? Hotkeys;
 
         public async Task Start(string? settings = "{}")
         {
@@ -54,6 +55,7 @@ internal static class WindowTests
                 Programs = () => Programs, GameTimes = GameTimes,
                 StartTime = TimeSpan.FromMilliseconds(50), ReconnectEvery = TimeSpan.FromMilliseconds(300),
                 Voice = Voice, VoiceHurry = 0.05, OpenLink = l => { Opened.Add(l); return true; }, Web = Web,
+                Hotkeys = () => Hotkeys ?? new Input.SimulatedHotkeys(),
             });
             Ui.ShowOffScreen(window);
             return window;

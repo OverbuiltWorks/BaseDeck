@@ -28,16 +28,24 @@
         </Border>
       </StackPanel>
       <StackPanel Grid.Column="2">
+        <Border x:Name="WriteCard" Style="{StaticResource Card}" Margin="0,0,0,14" Visibility="Collapsed">
+          <StackPanel>
+            <TextBlock Text="Change settings (experimental)" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
+            <Grid x:Name="WriteRows">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
+            </Grid>
+            <Button x:Name="SaveBtn" Content="Save on the headset" Click="OnSave" HorizontalAlignment="Left" Margin="0,4,0,0" ToolTip="Keeps the settings after the headset is turned off"/>
+            <TextBlock x:Name="WriteStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+          </StackPanel>
+        </Border>
         <Border Style="{StaticResource Card}">
           <StackPanel>
-            <TextBlock Text="Read-only for now" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
-            <TextBlock TextWrapping="Wrap"
-                       Text="BaseDeck only reads from this headset until an owner tests write commands on real hardware. Nothing on it is changed."/>
+            <TextBlock x:Name="ModeTitle" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
+            <TextBlock x:Name="ModeText" TextWrapping="Wrap"/>
             <TextBlock TextWrapping="Wrap" Margin="0,8,0,0"
                        Text="The Mix and Microphone pages still work since they run through Windows. Game profiles don't apply yet because they write to the headset."/>
             <TextBlock x:Name="VolumeText" TextWrapping="Wrap" Margin="0,8,0,0"/>
-            <TextBlock x:Name="GgText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0"
-                       Text="SteelSeries GG is running too. That's fine in read-only mode since BaseDeck doesn't write to the headset."/>
+            <TextBlock x:Name="GgText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0"/>
             <TextBlock x:Name="OthersText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0"/>
           </StackPanel>
         </Border>

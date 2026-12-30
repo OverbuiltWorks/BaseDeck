@@ -332,6 +332,42 @@ internal static class SoundTests
         Check.True(x[^1] < 2.1, "closed in the end");
     }
 
+    /// <summary>With 50 ms to look ahead the gate often opens in the middle of a sound. A corner or a jump in its gain would be a click.</summary>
+    [Test] static void TheGateOpensAndClosesWithoutAClick()
+    {
+        Check.Equal(50 * Rate / 1000, Gate.Delay, "50 ms");
+        // A steady signal shows the gain itself: closed, open, closed again, twice, and once reopened halfway down.
+        var gate = new Gate();
+        var gain = new List<float>();
+        void Run(float voice, int frames) { for (int k = 0; k < frames; k++) { var x = Enumerable.Repeat(1f, Frame).ToArray(); gate.Process(x, voice, on: true); gain.AddRange(x); } }
+        Run(0, 200);
+        int opens = gain.Count;
+        Check.Near(Gate.Closed, gain[^1], 1e-3, "closed");
+        Run(0.9f, 60);
+        int openAt = gain.FindIndex(opens, g => g > 0.9f) - opens;
+        Check.True(openAt < Gate.Delay / 2, $"open {openAt / 48.0:0.0} ms after the guess, long before the sound that caused it comes out");
+        Check.Equal(1f, gain[^1], "fully open");
+        Run(0, 45); Run(0.9f, 40); Run(0, 200);
+        Check.Near(Gate.Closed, gain[^1], 1e-3, "closed again");
+        double step = 0, corner = 0;
+        for (int i = Gate.Delay + 2; i < gain.Count; i++)
+        {
+            step = Math.Max(step, Math.Abs(gain[i] - gain[i - 1]));
+            corner = Math.Max(corner, Math.Abs(gain[i] - 2 * gain[i - 1] + gain[i - 2]));
+        }
+        Console.WriteLine($"      largest step {step:0.00000}, largest corner {corner:0.0000000}");
+        Check.True(step < 0.0025, $"no jump ({step})");
+        Check.True(corner < 0.0002, $"no corner ({corner}); a gain that starts at full speed has one of 0.01");
+
+        // And what is heard: next to no energy far above a low tone, where a click has most of its own.
+        var tone = Tone(200, 0.5, 6);
+        var heard = (float[])tone.Clone();
+        var g2 = new Gate();
+        for (int k = 0; k < heard.Length / Frame; k++) g2.Process(heard.AsSpan(k * Frame, Frame), k % 120 < 50 ? 0.9f : 0, on: true);
+        double High(float[] s) { double most = 0; for (int i = Gate.Delay + 8; i < s.Length; i++) { double d = 0; double[] c = [1, -4, 6, -4, 1]; for (int j = 0; j < 5; j++) d += c[j] * s[i - j]; most = Math.Max(most, Math.Abs(d)); } return most; }
+        Check.True(High(heard) < 2e-4, $"no click ({High(heard):0.0000000})");
+    }
+
     [Test] static void SwitchingTheGateDoesNotClick()
     {
         // The delay is 88 and a half turns of this tone: the late sound is just the opposite of the direct one.

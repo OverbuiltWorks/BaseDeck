@@ -154,7 +154,7 @@ public partial class MainWindow
 
     private bool _everConnected;
     private const string HowToConnect = "Connect the Arctis Nova Pro Wireless base station to this PC with its USB cable and BaseDeck will connect automatically. " +
-        "Bluetooth or the headset's charging cable alone won't work. Other Arctis Nova headsets are shown read-only.";
+        "Bluetooth or the headset's charging cable alone won't work. Other Arctis Nova headsets are read-only unless you turn on experimental writes for them.";
 
 
     private void ShowDisconnected(string status = "Base station not found", string? notice = null, NoticeKind kind = NoticeKind.Warning, string dot = "Bad")
@@ -790,6 +790,7 @@ public partial class MainWindow
 
     private const int WM_POWERBROADCAST = 0x0218;
     private const int WM_DEVICECHANGE = 0x0219;
+    private const int WM_DISPLAYCHANGE = 0x007E;
     internal const int PBT_APMSUSPEND = 0x0004;
     internal const int PBT_APMRESUMESUSPEND = 0x0007;
     internal const int PBT_APMRESUMEAUTOMATIC = 0x0012;
@@ -836,6 +837,7 @@ public partial class MainWindow
         int code = unchecked((int)wParam.ToInt64());
         if (msg == WM_POWERBROADCAST) HandlePowerBroadcast(code);
         else if (msg == WM_DEVICECHANGE) HandleDeviceChange(code);
+        else if (msg == WM_DISPLAYCHANGE) Dispatcher.BeginInvoke(DispatcherPriority.Background, ShowTrayBattery); // perhaps another scale on the taskbar's screen
         return IntPtr.Zero;
     }
 

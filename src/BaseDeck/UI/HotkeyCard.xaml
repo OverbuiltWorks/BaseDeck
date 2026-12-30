@@ -1,0 +1,15 @@
+<UserControl x:Class="BaseDeck.UI.HotkeyCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Border Style="{StaticResource Card}">
+    <StackPanel>
+      <TextBlock Text="Global hotkeys" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
+      <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,10"
+                 Text="Work in other apps and games too while BaseDeck is running. Click a button and press the keys you want."/>
+      <Grid x:Name="Rows">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="192"/><ColumnDefinition Width="38"/></Grid.ColumnDefinitions>
+      </Grid>
+      <TextBlock x:Name="Status" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+    </StackPanel>
+  </Border>
+</UserControl>

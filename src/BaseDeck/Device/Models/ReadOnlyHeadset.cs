@@ -1,12 +1,31 @@
 using System.Collections.Concurrent;
 using System.Text;
+using BaseDeck.Eq;
 using BaseDeck.Hid;
 
 namespace BaseDeck.Device.Models;
 
+/// <summary>How a change went.</summary>
+internal enum WriteResult
+{
+    /// <summary>The headset tells the new value.</summary>
+    Confirmed,
+    /// <summary>It was sent, and the headset still answers as it should, but it can't tell this setting.</summary>
+    Sent,
+    /// <summary>Nothing was sent: the headset is off.</summary>
+    HeadsetOff,
+    /// <summary>Nothing was sent: the old value couldn't be saved first.</summary>
+    NoBackup,
+    /// <summary>Something was wrong, and from now on nothing is written any more.</summary>
+    Stopped,
+    /// <summary>Unplugged, or writing isn't allowed.</summary>
+    NotSent,
+}
+
 /// <summary>
 /// A headset that is only listened to and asked. Sends nothing but the questions in its family's list, checked right before the
-/// write; every command that would change something is refused while the family isn't marked as tested in the code.
+/// write; every command that would change something is refused while the family isn't marked as tested in the code and the owner
+/// hasn't allowed it with <see cref="AllowWritesAsync"/>.
 /// Whatever arrives is decoded, asked for or not: a late or doubled reply, or one to a question of SteelSeries GG, is as true as any.
 /// </summary>
 internal sealed class ReadOnlyHeadset : IDisposable
@@ -27,7 +46,8 @@ internal sealed class ReadOnlyHeadset : IDisposable
     private HeadsetReading _reading = new();
     private long _lastSend = -PaceMs, _lastStatus = -1, _lastPlanned = long.MinValue / 2;
     private int _disconnected, _silence, _planned;
-    private volatile bool _planAll, _wanted, _started;
+    private volatile bool _planAll, _wanted, _started, _writes;
+    private ModelBackup? _backup;
 
     public HeadsetModel Model { get; }
     /// <summary>What is known now. Never changed afterwards: a new one takes its place.</summary>
@@ -225,8 +245,10 @@ internal sealed class ReadOnlyHeadset : IDisposable
     /// <summary>Ask one question; once more if the reply is garbled or missing. True when it was answered sensibly.</summary>
     private async Task<bool> AskAsync(Query q)
     {
+        bool nonsense = false;
         for (int attempt = 0; attempt < 2; attempt++)
         {
+            nonsense = false;
             var reply = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _pending[q] = reply;
             try
@@ -238,29 +260,204 @@ internal sealed class ReadOnlyHeadset : IDisposable
                     await Task.Delay(PaceMs, _cts.Token).ConfigureAwait(false);
                     var f = await _cmd!.GetFeatureAsync(Model.Family.Report, _cts.Token).ConfigureAwait(false);
                     // The reply may start with the question or with the report id. In that order: the first EQ band can look like the question too.
-                    if (f != null && (q.Answers(f) ? f : f.Length > 1 && q.Answers(f.AsSpan(1)) ? f[1..] : null) is { } d && Take(q, d, out _)) return true;
+                    if (f != null && (q.Answers(f) ? f : f.Length > 1 && q.Answers(f.AsSpan(1)) ? f[1..] : null) is { } d) { if (Take(q, d, out _)) return true; nonsense = true; }
                 }
                 else if (await reply.Task.WaitAsync(TimeSpan.FromMilliseconds(ReplyMs), _cts.Token).ConfigureAwait(false)) return true;
+                else nonsense = true;
             }
             catch (TimeoutException) { }
             finally { _pending.TryRemove(q, out _); }
         }
+        // Twice in a form it shouldn't have: whatever has happened to this headset, it isn't the one its commands were written down for.
+        if (!nonsense || !_writes) return false;
+        string? odd; lock (_lock) odd = _replies.TryGetValue(q, out var a) ? a.Odd : null;
+        Stop($"its {q.What} reply made no sense ({odd ?? "not understood"})");
         return false;
     }
 
     /// <summary>
-    /// The only place that writes. A question from the family's list, or, once an owner has tested the family, one of its commands
-    /// with values in range. Everything else throws.
+    /// The only place that writes. A question from the family's list, or, once an owner has tested the family or allowed it for this
+    /// headset, one of its commands with values in range. Everything else throws.
     /// </summary>
-    internal async Task SendAsync(byte[] payload)
+    internal async Task SendAsync(byte[] payload, bool feature = false)
     {
-        var f = Model.Family;
-        bool allowed = !HeadsetIds.LeftAlone.ContainsKey(Model.Id) && (f.MayAsk(payload) || (f.OwnerHasTested && f.IsWrite(payload)));
-        if (!allowed || _cmd == null) throw new InvalidOperationException($"Refused to send {Convert.ToHexString(payload)} to {Model.Name} ({Model.Id:X4}).");
+        if (!MaySend(payload)) throw new InvalidOperationException($"Refused to send {Convert.ToHexString(payload)} to {Model.Name} ({Model.Id:X4}).");
         long wait = PaceMs - (Environment.TickCount64 - _lastSend);
         if (wait > 0) await Task.Delay((int)Math.Min(wait, PaceMs), _cts.Token).ConfigureAwait(false);
-        try { await _cmd.WriteAsync([f.Report, .. payload], _cts.Token).ConfigureAwait(false); }
+        try
+        {
+            if (!feature) { await _cmd!.WriteAsync([Model.Family.Report, .. payload], _cts.Token).ConfigureAwait(false); return; }
+            if (payload.Length + 1 > _cmd!.Info.FeatureLength) throw new System.IO.IOException("The headset has no room for this report.");
+            var report = new byte[_cmd.Info.FeatureLength];
+            report[0] = Model.Family.Report;
+            payload.CopyTo(report, 1);
+            await _cmd.SetFeatureAsync(report, _cts.Token).ConfigureAwait(false);
+        }
         finally { _lastSend = Environment.TickCount64; }
+    }
+
+    private bool MaySend(ReadOnlySpan<byte> payload)
+    {
+        var f = Model.Family;
+        return _cmd != null && !HeadsetIds.LeftAlone.ContainsKey(Model.Id)
+            && (f.MayAsk(payload) || ((f.OwnerHasTested || _writes) && (f.IsWrite(payload) || f.IsEqWrite(payload))));
+    }
+
+    // ---- Writing, once the owner has allowed it --------------------------------------------------
+
+    /// <summary>How long a headset gets to take over a change before it is asked, the second time longer; and after a save, when some hear nothing for 1.5 s.</summary>
+    private const int SettleMs = 150, SecondLookMs = 500, SavedMs = 1700;
+
+    /// <summary>Commands may go out.</summary>
+    public bool WritesOn => _writes;
+    /// <summary>The settings as they were before the first change. Null while writing was never allowed.</summary>
+    public ModelBackup? Backup => _backup;
+    /// <summary>Something was wrong with an answer, so this headset is only read again. With the reason, as the end of a sentence. Comes from any thread.</summary>
+    public event Action<string>? WritesStopped;
+
+    /// <summary>
+    /// The owner wants to try this model's commands. Only if it has answered in the form BaseDeck knows, and only once its settings
+    /// are in a file.
+    /// </summary>
+    /// <returns>Null, or why it stays read-only, as the end of a sentence.</returns>
+    public async Task<string?> AllowWritesAsync()
+    {
+        if (_writes) return null;
+        if (_cmd == null || HeadsetIds.LeftAlone.ContainsKey(Model.Id) || !Model.Family.AllCommands.Any()) return "there is no way to write to it";
+        if (Model.Family.Queries.Length > 0 && !await ReadAsync(all: true).ConfigureAwait(false))
+            return Odd is string odd ? $"it answers differently than BaseDeck expects ({odd})" : "it isn't answering";
+        var backup = ModelBackup.Keep(Model, Reading, _backup);
+        if (backup is not { Unwritten: null }) return $"its settings couldn't be backed up{(backup?.Unwritten is string why ? $": {why.TrimEnd('.')}" : "")}";
+        _backup = backup;
+        if (Gone) return "it was unplugged";
+        _writes = true;
+        return null;
+    }
+
+    /// <summary>The owner has changed their mind.</summary>
+    public void ForbidWrites() => _writes = false;
+
+    private WriteResult Stop(string why)
+    {
+        if (!_writes) return WriteResult.Stopped;
+        _writes = false;
+        App.Log($"{Model.Name} ({Model.Id:X4}): back to read-only because {why}.");
+        try { WritesStopped?.Invoke(why); }
+        catch (Exception ex) { App.Log(ex); }
+        return WriteResult.Stopped;
+    }
+
+    /// <summary>Change one setting, and see that the headset took it over.</summary>
+    public Task<WriteResult> ChangeAsync(WriteControl c, int value) =>
+        WriteAsync(ModelBackup.Key(c.Opcode), [new(c.Encode(value))], r => r.Values.ContainsKey(c.Opcode),
+            r => !r.Values.TryGetValue(c.Opcode, out int now) || now == value ? null : $"\"{c.Label}\" is still {c.Text(now)} instead of {c.Text(value)}");
+
+    /// <summary>Put a curve on the headset.</summary>
+    public Task<WriteResult> WriteEqAsync(string name, IReadOnlyList<ParametricBand> bands) =>
+        WriteAsync(ModelBackup.EqKey, Model.Family.EqMessages(name, bands), r => r.OwnEq != null,
+            r => r.OwnEq is not { } now || Same(now, bands) ? null : "the EQ it reports isn't the one that was sent");
+
+    /// <summary>As close as the coarsest form can store it.</summary>
+    private static bool Same(IReadOnlyList<ParametricBand> a, IReadOnlyList<ParametricBand> b) =>
+        a.Count == b.Count && a.Zip(b).All(x => x.First.Enabled == x.Second.Enabled && (!x.First.Enabled
+            || Math.Abs(x.First.Frequency - x.Second.Frequency) <= 1 && Math.Abs(x.First.Gain - x.Second.Gain) <= 0.26));
+
+    /// <summary>Keep what was changed also without power. Flash wears, so this is only done when it is asked for.</summary>
+    public Task<WriteResult> SaveAsync() => WriteAsync(null, [new([HeadsetFamily.SaveOpcode], SavedMs)], _ => false, _ => null);
+
+    /// <summary>Put the settings back as they were, as far as they are known and differ. Ends at the first one that doesn't work.</summary>
+    public async Task<WriteResult> RestoreAsync()
+    {
+        if (_backup is not { } b) return WriteResult.NotSent;
+        var result = WriteResult.Confirmed;
+        async Task<bool> Do(Task<WriteResult> change) => (result = await change.ConfigureAwait(false)) is WriteResult.Confirmed or WriteResult.Sent;
+        foreach (var c in Model.Controls)
+            if (b.Values.TryGetValue(ModelBackup.Key(c.Opcode), out int old) && c.Values.Contains(old) && !(Reading.Values.TryGetValue(c.Opcode, out int now) && now == old)
+                && !await Do(ChangeAsync(c, old)).ConfigureAwait(false)) return result;
+        if (b.Eq is { } eq && b.Written.Contains(ModelBackup.EqKey) && !(Reading.OwnEq is { } curve && Same(curve, eq))
+            && !await Do(WriteEqAsync(b.EqName ?? "", eq)).ConfigureAwait(false)) return result;
+        // Writing an EQ also chose the Custom preset.
+        if (Model.Family.PresetControl is { } p && b.Values.TryGetValue(ModelBackup.Key(p.Opcode), out int preset) && p.Values.Contains(preset)
+            && !(Reading.Values.TryGetValue(p.Opcode, out int plays) && plays == preset)) await Do(ChangeAsync(p, preset)).ConfigureAwait(false);
+        return result;
+    }
+
+    /// <param name="key">What it is called in the backup; null when it changes no setting.</param>
+    /// <param name="tells">Does this reading, made from one reply alone, hold what was changed? So it is known which question to ask.</param>
+    /// <param name="wrong">What is wrong with the headset's new state, or null.</param>
+    private async Task<WriteResult> WriteAsync(string? key, IReadOnlyList<EqMessage> messages, Func<HeadsetReading, bool> tells, Func<HeadsetReading, string?> wrong)
+    {
+        if (!_writes) return WriteResult.NotSent;
+        foreach (var m in messages) // all of them before the first goes out
+            if (!MaySend(m.Payload)) throw new InvalidOperationException($"Refused to send {Convert.ToHexString(m.Payload)} to {Model.Name} ({Model.Id:X4}).");
+        try
+        {
+            await _io.WaitAsync(_cts.Token).ConfigureAwait(false); // nothing in between
+            try
+            {
+                if (!_writes || Gone) return WriteResult.NotSent;
+                bool asks = Model.Family.Queries.Length > 0;
+                if (asks && Reading.Link != HeadsetLink.On) return WriteResult.HeadsetOff;
+                // It may have been off when writing was allowed: what it has told since then belongs into the backup too.
+                // Null is a file that can't be read just now: it must neither be replaced nor done without.
+                if (ModelBackup.Keep(Model, Reading, _backup) is not { } backup) return WriteResult.NoBackup;
+                _backup = backup;
+                if (key != null && !backup.BeforeWrite(key)) return WriteResult.NoBackup;
+                try
+                {
+                    foreach (var m in messages)
+                    {
+                        await SendAsync(m.Payload, m.Feature).ConfigureAwait(false);
+                        if (m.ThenWaitMs > 0) await Task.Delay(m.ThenWaitMs, _cts.Token).ConfigureAwait(false);
+                    }
+                }
+                catch (Exception e) when (e is System.IO.IOException or TimeoutException or NotSupportedException || e is OperationCanceledException && !_cts.IsCancellationRequested)
+                {
+                    // Pulled out just now? Then that isn't the command's fault, and is noticed within a moment.
+                    await Task.Delay(SettleMs, _cts.Token).ConfigureAwait(false);
+                    if (Gone) return WriteResult.NotSent;
+                    if (asks) await AskAsync(Model.Family.Queries[0]).ConfigureAwait(false); // throws when the connection is dead
+                    return Stop($"it refused a command ({e.Message.TrimEnd('.')})");
+                }
+                if (!asks) { await Task.Delay(SettleMs, _cts.Token).ConfigureAwait(false); return Gone ? WriteResult.NotSent : WriteResult.Sent; }
+
+                var q = Telling(tells);
+                string? problem = null;
+                foreach (int pause in new[] { SettleMs, SecondLookMs }) // a slow one gets a second chance
+                {
+                    await Task.Delay(pause, _cts.Token).ConfigureAwait(false);
+                    if (!await AskAsync(q ?? Model.Family.Queries[0]).ConfigureAwait(false))
+                    {
+                        if (Gone) return WriteResult.NotSent;
+                        if (!_writes) return WriteResult.Stopped; // an answer that made no sense
+                        problem = "it stopped answering after a change";
+                        continue;
+                    }
+                    var now = Reading;
+                    if (now.Link != HeadsetLink.On) return WriteResult.Sent; // switched off, or linking again: nobody can say
+                    problem = wrong(now);
+                    if (problem == null) { NotifyChanged(); return q == null ? WriteResult.Sent : WriteResult.Confirmed; }
+                }
+                return Stop(problem!);
+            }
+            finally { try { _io.Release(); } catch (ObjectDisposedException) { } }
+        }
+        catch (System.IO.IOException) when (!_cts.IsCancellationRequested) { SignalDisconnect(); return WriteResult.NotSent; }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { return WriteResult.NotSent; }
+        catch (InvalidOperationException) when (!_writes) { return WriteResult.NotSent; } // switched off this very moment
+    }
+
+    /// <summary>The question whose last answer held what somebody looks for, or null.</summary>
+    private Query? Telling(Func<HeadsetReading, bool> tells)
+    {
+        lock (_lock)
+            foreach (var q in Model.Family.Queries)
+            {
+                if (!_replies.TryGetValue(q, out var a) || a.Odd != null) continue;
+                var alone = new HeadsetReading { Link = HeadsetLink.On };
+                if (q.Decode(Model, a.Raw, alone) == null && tells(alone)) return q;
+            }
+        return null;
     }
 
     private void SignalDisconnect()
@@ -295,6 +492,8 @@ internal sealed class ReadOnlyHeadset : IDisposable
         sb.AppendLine("BaseDeck test report");
         sb.AppendLine($"Headset: {Model.Name}, id 1038:{Model.Id:X4} ({f.Name})");
         sb.AppendLine($"Firmware: {r.Firmware ?? "not told"}{(_cmd?.Info.Revision is > 0 and int rev ? $", USB revision {rev >> 8:X}.{rev & 0xFF:X2}" : "")}");
+        if (_backup is { Written.Count: > 0 } b) sb.AppendLine($"Experimental writes: {(_writes ? "on" : "off again")}. Changed so far: {string.Join(", ", b.Written)}");
+        else if (_writes) sb.AppendLine("Experimental writes: on, nothing changed yet");
         sb.AppendLine($"BaseDeck {appVersion}, Windows {Environment.OSVersion.Version}, SteelSeries GG {(ggRunning switch { true => "running", false => "not running", _ => "unknown" })}");
         foreach (var other in alsoPluggedIn) sb.AppendLine("Also plugged in: " + other);
         foreach (var (what, ch) in new[] { ("Questions", _cmd), ("Events", _events) })

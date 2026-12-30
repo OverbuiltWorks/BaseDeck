@@ -141,6 +141,112 @@ internal static class TrayTests
         f.ForceClose();
     });
 
+    // ---- The battery as a number ----------------------------------------------------------------
+
+    private static System.Drawing.Color At(System.Drawing.Bitmap b, double x, double y) => b.GetPixel((int)(b.Width * x), (int)(b.Height * y));
+
+    [Test] static void TheTrayIconShowsTheBatteryAsANumber()
+    {
+        foreach (int size in new[] { 16, 20, 24, 32, 48 })
+        {
+            using (var plain = TrayIcon.Create(size)) Check.Equal(size, plain.Width, "standard icon");
+            var seen = new HashSet<string>();
+            for (int level = 0; level <= 100; level++)
+                foreach (bool charging in new[] { false, true })
+                {
+                    using var bmp = TrayIcon.DrawBattery(level, charging, size);
+                    var back = charging ? TrayIcon.ChargingBack : level <= 15 ? TrayIcon.LowBack : level <= 30 ? TrayIcon.GettingLowBack : TrayIcon.UsualBack;
+                    Check.Equal(back.ToArgb(), At(bmp, 0.5, 0.02).ToArgb(), $"{level}% at {size}: what the colour says");
+                    Check.True(bmp.GetPixel(0, 0).A < 128, "round corners");
+                    // Everything inside the tile: a number that is cut off could be another one.
+                    for (int i = 1; i < size - 1; i++) Check.True(bmp.GetPixel(i, 0).ToArgb() == back.ToArgb() || bmp.GetPixel(i, 0).A < 255 || charging, $"{level}% at {size} px doesn't touch the top");
+                    var pixels = new System.Text.StringBuilder();
+                    for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) pixels.Append(bmp.GetPixel(x, y).ToArgb()).Append(',');
+                    Check.True(seen.Add(pixels.ToString()), $"{level}%{(charging ? " charging" : "")} at {size} px looks like no other");
+                }
+        }
+        using var beyond = TrayIcon.DrawBattery(250, false, 16);
+        Check.Equal(16, beyond.Width, "nonsense draws 100 instead of failing");
+        Check.True(TrayIcon.TraySize() is >= 16 and <= 128, $"this PC's size: {TrayIcon.TraySize()}");
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern uint GetGuiResources(IntPtr process, uint which);
+
+    [Test] static void ALongSessionLeavesNoIconsBehind()
+    {
+        static (uint Gdi, uint User) Handles() { var me = System.Diagnostics.Process.GetCurrentProcess().Handle; return (GetGuiResources(me, 0), GetGuiResources(me, 1)); }
+        System.Drawing.Icon? shown = null;
+        int changes = 0, size = 16;
+        using var tray = new TrayBatteryIcon(i => { shown = i; changes++; }, () => size);
+        tray.Show(50, false);
+        tray.Show(null, false);
+        var before = Handles();
+        for (int i = 0; i < 3000; i++) // months of battery levels; without cleaning up this alone would reach Windows' limit of 10,000
+        {
+            size = i % 500 < 250 ? 16 : 24;
+            tray.Show(i % 7 == 0 ? null : i % 101, i % 3 == 0);
+        }
+        var after = Handles();
+        Check.True(after.Gdi <= before.Gdi + 10 && after.User <= before.User + 5, $"GDI {before.Gdi} to {after.Gdi}, USER {before.User} to {after.User}");
+        changes = 0;
+        tray.Show(42, false); tray.Show(42, false); tray.Show(42, false);
+        Check.Equal(1, changes, "drawn only when something changes");
+        size = 32;
+        tray.Show(42, false);
+        Check.True(changes == 2 && shown!.Width == 32, "or when the taskbar has another scale");
+        tray.Show(null, true); tray.Show(null, false);
+        Check.True(changes == 3 && tray.Shown == (null, false, 32), "the standard icon knows no charging");
+        tray.Dispose(); tray.Dispose(); tray.Show(5, false);
+        Check.True(shown == null && changes == 4 && tray.Shown == null, "gone, and nothing afterwards");
+    }
+
+    [Test] static Task TheNumberFollowsTheHeadset() => WindowTests.Run("{}", _ => { }, async r =>
+    {
+        var w = r.Window;
+        await r.Connected();
+        Check.Equal((75, false), (w.TrayBattery.Percent!.Value, w.TrayBattery.Charging), "on without being asked for");
+        r.Station!.Push(0xB7, 1, 8, 2);
+        await Check.Eventually(() => w.TrayBattery == (12, true), "charging");
+        r.Station.Push(0xB7, 8, 8, 8);
+        await Check.Eventually(() => w.TrayBattery == (100, false), "full");
+        w.TrayBatteryCheck.IsChecked = false;
+        Check.True(w.TrayBattery == (null, false) && !AppSettings.Load().TrayBattery, "switched off");
+        w.TrayBatteryCheck.IsChecked = true;
+        Check.True(w.TrayBattery.Percent == 100 && AppSettings.Load().TrayBattery, "and on");
+        r.Station.HeadsetOn = false;
+        r.Station.Push(0xB7, 8, 8, 1);
+        await Check.Eventually(() => w.TrayBattery == (null, false), "the standard icon while it is off");
+        r.Station.HeadsetOn = true;
+        await w.RefreshStateAsync();
+        await Check.Eventually(() => w.TrayBattery.Percent != null, "back");
+        var s = r.Station;
+        r.Station = null;
+        s.Unplug();
+        await Check.Eventually(() => w.TrayBattery == (null, false) && w.ConnText.Text == "Base station not found", "and without the base station");
+    });
+
+    [Test] static async Task OtherHeadsetsShowWhatTheyKnow()
+    {
+        foreach (var (name, percent, charging) in new (string, int?, bool)[] { ("nova5", 47, false), ("nova5x", 66, true), ("nova7", 75, false), ("elite", 55, false), ("nova7white", null, false), ("prowired", null, false) })
+            await WindowTests.Run("{}", r => { r.Station = null; r.Bus = new Device.Models.SimulatedBus(Device.Models.SimulatedHeadset.Demo(name)); }, async r =>
+            {
+                await r.Connected();
+                await Check.Eventually(() => r.Window.TrayBattery == (percent, charging), $"{name}: {r.Window.TrayBattery}");
+                Check.Equal(percent != null, r.Window.TrayBatteryCheck.Visibility == System.Windows.Visibility.Visible, name + ": offered only where there is a level");
+            });
+    }
+
+    /// <summary>The whole way with Windows' real tray, for a moment.</summary>
+    [Test] static Task TheRealTrayIconIsMadeAndRemoved() => Ui.Run(async () =>
+    {
+        System.IO.File.WriteAllText(System.IO.Path.Combine(AppEnv.DataDir, "settings.json"), "{}");
+        var w = new MainWindow(new AppServices { OpenStation = () => new Device.SimulatedStation().Open(), Audio = new Audio.SimulatedAudio(), ShowTray = true, StartTime = TimeSpan.Zero });
+        Ui.ShowOffScreen(w);
+        await Check.Eventually(() => w.TrayIconShown is { Percent: 75, Charging: false }, "the number is in the tray");
+        w.ForceClose();
+        Check.True(w.TrayIconShown == null, "and gone with the window");
+    });
+
     [Test] static Task TrayMenuReusesCachedBoldFontWithoutLeaking() => WindowTests.Run("{}", _ => { }, async r =>
     {
         await r.Connected();

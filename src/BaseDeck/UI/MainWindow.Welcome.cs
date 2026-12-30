@@ -24,6 +24,7 @@ public partial class MainWindow
         _welcome.StartCheck.IsChecked = StartupCheck.IsChecked;
         _welcome.KeysCheck.Click += (_, _) => BridgeCheck.IsChecked = _welcome?.KeysCheck.IsChecked;
         _welcome.StartCheck.Click += (_, _) => StartupCheck.IsChecked = _welcome?.StartCheck.IsChecked; // goes back when Windows refuses: ShowStartupAsync
+        _welcome.ScreenCheck.Click += (_, _) => SetScreenOff(_welcome?.ScreenCheck.IsChecked == true ? WelcomePage.AwayMinutes : 0);
         _welcome.Chosen += name => _ = PlayFromWelcomeAsync(name);
         _welcome.OutputBtn.Click += OnSoundSettings;
         _welcome.DoneBtn.Click += (_, _) => EndWelcome();
@@ -37,9 +38,10 @@ public partial class MainWindow
     {
         if (_welcome == null) return;
         _welcome.OnlyShown(_shownModel != null);
+        _welcome.ShowScreen(_dev is { ReadOnlyReason: null, HasScreen: true } && _hs.Station, _settings.ScreenOffMinutes);
         if (_shownModel is { } model && _model != null)
             _welcome.Show("\uE73E", "Good", $"{model.Name}: {ConnText.Text.ToLowerInvariant()}",
-                "BaseDeck shows what this headset reports without changing anything on it, since write commands haven't been tested on real hardware yet.", canPlay: false);
+                "BaseDeck shows what this headset reports without changing anything on it, since write commands haven't been tested on real hardware yet. If you'd like to help test them, you can turn them on in Settings.", canPlay: false);
         else if (_dev == null || !_hs.Station)
             _welcome.Show("\uE9CE", "Warn", _connecting || _connectionAdvice == null ? "Looking for your headset…" : ConnText.Text,
                 _connectionAdvice ?? "This takes a few seconds.", canPlay: false);

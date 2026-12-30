@@ -320,6 +320,9 @@
               <CheckBox x:Name="BatteryAlertCheck" Margin="0,12,0,0" Checked="OnBatteryAlertToggle" Unchecked="OnBatteryAlertToggle">
                 <TextBlock Text="Notify me when the headset battery is low" TextWrapping="Wrap"/>
               </CheckBox>
+              <CheckBox x:Name="TrayBatteryCheck" Margin="0,12,0,0" Checked="OnTrayBatteryToggle" Unchecked="OnTrayBatteryToggle">
+                <TextBlock Text="Show the battery percentage on the tray icon" TextWrapping="Wrap"/>
+              </CheckBox>
               <TextBlock x:Name="TrayCloseNote" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,12,0,0"
                          Text="Closing this window minimizes BaseDeck to the system tray (near the clock) while active features are enabled."/>
               <Button x:Name="ExitAppBtn" Content="Exit BaseDeck" Click="OnExitApp" HorizontalAlignment="Left" Margin="0,8,0,0" AutomationProperties.Name="Exit BaseDeck"/>
@@ -336,6 +339,18 @@
               <Button x:Name="RestoreBtn" Content="Restore original settings…" Click="OnRestore" IsEnabled="False" HorizontalAlignment="Left"/>
             </StackPanel>
           </Border>
+          <Border x:Name="WritesCard" Style="{StaticResource Card}" Margin="0,0,0,14" Visibility="Collapsed">
+            <StackPanel>
+              <TextBlock x:Name="WritesTitle" Text="Experimental writes" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>
+              <CheckBox x:Name="WritesCheck" Checked="OnWritesToggle" Unchecked="OnWritesToggle">
+                <TextBlock Text="Enable experimental writes for this model" TextWrapping="Wrap"/>
+              </CheckBox>
+              <TextBlock x:Name="WritesText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="26,4,0,0"/>
+              <TextBlock x:Name="WritesStatus" TextWrapping="Wrap" FontSize="13" Margin="26,8,0,0" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"/>
+              <Button x:Name="WritesRestoreBtn" Content="Restore original settings…" Click="OnWritesRestore" HorizontalAlignment="Left" Margin="26,10,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+          </Border>
+          <ui:HotkeyCard x:Name="HotkeysCard" Margin="0,0,0,14"/>
           <Border Style="{StaticResource Card}">
             <StackPanel>
               <TextBlock Text="About" Style="{StaticResource CardTitle}" Margin="0,0,0,8"/>

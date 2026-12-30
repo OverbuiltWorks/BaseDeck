@@ -35,7 +35,7 @@ public partial class MainWindow
 
     /// <summary>The window can't be closed for good while something needs it running.</summary>
     internal bool NeededInTray => _settings.VolumeBridge || _settings.ScreenOffMinutes > 0 || _settings.Voice.On || _settings.Games.Any(g => g.On)
-        || _settings.LowBatteryAlert || _settings.MixDial || _mix != 0;
+        || _settings.LowBatteryAlert || _settings.MixDial || _mix != 0 || _hotkeys?.Any == true;
 
     // ---- Settings -------------------------------------------------------------------------------
 
@@ -126,6 +126,7 @@ public partial class MainWindow
                 + "Videos and non-Xbox controllers don't count as activity unless the app is added on the Games page.",
         };
         BaseStation.ShowAway(_settings.ScreenOffMinutes, note);
+        ShowWelcomeState();
     }
 
     /// <summary>A base station has answered. After a crash, sleep or a restart its screen may still be dark.</summary>

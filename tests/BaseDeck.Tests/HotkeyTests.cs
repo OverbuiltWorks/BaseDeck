@@ -212,9 +212,54 @@ internal static class HotkeyTests
         host.Press(K("Ctrl+Alt+Up"));
         Check.Equal(10, r.Window.MixPosition);
         host.Press(K("Ctrl+Alt+M"));
-        Check.True(r.Audio.Input!.Muted == true, "muted in Windows");
+        Check.True(told[^1] == ("Microphone", "Muted") && r.Audio.Input!.Muted == true, "muted in Windows: " + told[^1]);
         Check.True(r.Bus!.Headsets[0].Commands.IsEmpty, "nothing is sent to it");
-    }, r => { r.Station = null; r.Bus = new Device.Models.SimulatedBus(Device.Models.SimulatedHeadset.Demo("nova5")); });
+    }, r => { r.Station = null; r.Audio.InputModel = 0x2232; r.Bus = new Device.Models.SimulatedBus(Device.Models.SimulatedHeadset.Demo("nova5")); });
+
+    [Test] static async Task TheMicrophoneOfTheShownHeadsetIsTheOneThatIsMuted()
+    {
+        foreach (var (demo, _) in Device.Models.SimulatedHeadset.Demos)
+        {
+            var id = Device.Models.SimulatedHeadset.Demo(demo).Model.Id;
+            await Window(All, async (r, host, told) =>
+            {
+                await r.Connected();
+                host.Press(K("Ctrl+Alt+M"));
+                Check.True(r.Audio.Input!.Muted == true && told[^1].Text == "Muted", $"{demo} ({id:X4}): {told[^1].Text}");
+            }, r =>
+            {
+                var h = Device.Models.SimulatedHeadset.Demo(demo);
+                if (demo == "omni") h.Answer("b0 00 00 01 00 3f 62 08 00 02 0a 05 00 08 08 03"); // muted on the headset otherwise, which no hotkey can undo
+                (r.Station, r.Audio.InputModel, r.Bus) = (null, id, new Device.Models.SimulatedBus(h));
+            });
+        }
+        // Another headset's microphone, such as a Nova Pro Wireless' that is still listed, is left alone.
+        await Window(All, async (r, host, told) =>
+        {
+            await r.Connected();
+            host.Press(K("Ctrl+Alt+M"));
+            Check.True(r.Audio.Input!.Muted == false && told[^1].Text.Contains("doesn't list"), told[^1].Text);
+        }, r => { r.Station = null; r.Bus = new Device.Models.SimulatedBus(Device.Models.SimulatedHeadset.Demo("nova5")); });
+    }
+
+    [Test] static void AnotherHeadsetMeansAnotherMicrophoneAtOnce()
+    {
+        var audio = new Audio.SimulatedAudio();
+        using var level = new Audio.MicLevel(audio);
+        Check.True(level.Muted == false, "the Nova Pro Wireless'");
+        var old = audio.Input!;
+        level.Model = 0x2232;
+        Check.Equal(1, old.Disposals, "let go of");
+        Check.Equal(null, level.Muted, "not taken for the other one's");
+        audio.Input = new("nova5", "Microphone (Arctis Nova 5)") { Holds = true };
+        audio.InputModel = 0x2232;
+        level.Model = null;
+        level.Model = 0x2232;
+        level.SetMuted(true);
+        Check.True(audio.Input.Muted == true && old.Muted == false, "without waiting for the next look");
+        // What Windows says about the device decides, for microphones as for outputs.
+        Check.True(Audio.WindowsAudio.IsHeadset(@"{1}.USB\VID_1038&PID_2232&MI_00\7&1", "Microphone", 0x2232) && !Audio.WindowsAudio.IsHeadset(@"{1}.USB\VID_1038&PID_2232&MI_00\7&1", "Microphone"), "found by its own id only");
+    }
 
     [Test] static Task KeysAreRecordedOnTheSettingsPage() => Window("""{"Hotkeys":{"NoiseControl":"Ctrl+Alt+N"}}""", async (r, host, told) =>
     {
@@ -274,6 +319,13 @@ internal static class HotkeyTests
             await Ui.Idle();
             Check.True(r.Window.HotkeysCard.Status.Text.Contains("Ctrl+Alt+N isn't working because another app uses it"), r.Window.HotkeysCard.Status.Text);
             Check.Equal("Ctrl+Alt+N", AppSettings.Load().Hotkeys["NoiseControl"], "the choice is kept");
+            host.Taken.Clear(); // the other app was closed
+            r.Window.ShowPage(r.Window.TabHeadset);
+            await Ui.Idle();
+            r.Window.ShowPage(r.Window.TabSettings);
+            await Ui.Idle();
+            Check.True(host.Press(K("Ctrl+Alt+N")), "works now");
+            Check.True(r.Window.HotkeysCard.Status.Text == "" && !r.Window.HotkeysCard.Status.IsVisible, "and is no longer said not to: " + r.Window.HotkeysCard.Status.Text);
         });
     }
 }

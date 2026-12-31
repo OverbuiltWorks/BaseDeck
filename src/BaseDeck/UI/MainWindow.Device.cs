@@ -790,7 +790,7 @@ public partial class MainWindow
 
     private const int WM_POWERBROADCAST = 0x0218;
     private const int WM_DEVICECHANGE = 0x0219;
-    private const int WM_DISPLAYCHANGE = 0x007E;
+    private const int WM_DISPLAYCHANGE = 0x007E, WM_SETTINGCHANGE = 0x001A, WM_DPICHANGED = 0x02E0;
     internal const int PBT_APMSUSPEND = 0x0004;
     internal const int PBT_APMRESUMESUSPEND = 0x0007;
     internal const int PBT_APMRESUMEAUTOMATIC = 0x0012;
@@ -837,7 +837,7 @@ public partial class MainWindow
         int code = unchecked((int)wParam.ToInt64());
         if (msg == WM_POWERBROADCAST) HandlePowerBroadcast(code);
         else if (msg == WM_DEVICECHANGE) HandleDeviceChange(code);
-        else if (msg == WM_DISPLAYCHANGE) Dispatcher.BeginInvoke(DispatcherPriority.Background, ShowTrayBattery); // perhaps another scale on the taskbar's screen
+        else if (msg is WM_DISPLAYCHANGE or WM_SETTINGCHANGE or WM_DPICHANGED) LookAtTraySize();
         return IntPtr.Zero;
     }
 

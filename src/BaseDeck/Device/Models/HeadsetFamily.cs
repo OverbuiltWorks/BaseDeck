@@ -46,7 +46,8 @@ internal sealed record WriteCommand(string Name, byte Opcode, params int[][] Arg
 /// <param name="Writable">The values its command takes; empty when there is no such command.</param>
 /// <param name="Text">Null: it is only there for its command and is never shown.</param>
 /// <param name="ReadUpTo">Values from 0 to this can be read, also when only some of them can be written.</param>
-internal sealed record Setting(byte Opcode, string Label, int[] Writable, Func<int, string>? Text = null, int? ReadUpTo = null)
+/// <param name="Told">It is in one of the replies. Otherwise a change can't be checked by asking, also on a headset that tells its other settings.</param>
+internal sealed record Setting(byte Opcode, string Label, int[] Writable, Func<int, string>? Text = null, int? ReadUpTo = null, bool Told = true)
 {
     public bool CanBe(int v) => ReadUpTo is int max ? v >= 0 && v <= max : Writable.Contains(v);
 }
@@ -69,7 +70,7 @@ internal sealed record EqPart(byte[] Head, int NameLength = 0, EqFormat? Bands =
 }
 
 /// <summary>A setting an owner can change once writing is allowed: its values, how they are said, and what is sent for each.</summary>
-internal sealed record WriteControl(byte Opcode, string Label, int[] Values, Func<int, string> Text, Func<int, int[]> Arguments)
+internal sealed record WriteControl(byte Opcode, string Label, int[] Values, Func<int, string> Text, Func<int, int[]> Arguments, bool Told = true)
 {
     /// <summary>The report's contents, or an exception when the value isn't one of the setting's.</summary>
     public byte[] Encode(int value) => Values.Contains(value) ? [Opcode, .. Arguments(value).Select(v => checked((byte)v))]
@@ -172,7 +173,7 @@ internal sealed record HeadsetFamily
             foreach (var s in Settings)
             {
                 if (s.Text == null) continue;
-                if (s.Writable.Length > 0) yield return new(s.Opcode, s.Label, s.Writable, s.Text, v => [v]);
+                if (s.Writable.Length > 0) yield return new(s.Opcode, s.Label, s.Writable, s.Text, v => [v], s.Told);
                 else if (Commands.FirstOrDefault(c => c.Opcode == s.Opcode && c.Args is [[0, 1], [1, ..]]) is { } c) yield return new(s.Opcode, s.Label, [0, .. c.Args[1]], s.Text, v => [v == 0 ? 0 : 1, Math.Max(v, 1)]);
             }
         }

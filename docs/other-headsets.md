@@ -28,7 +28,7 @@ Write commands for these models come from community protocol notes. Nobody has c
 
 What BaseDeck does to keep this safe:
 
-- **Backup first.** Before the first change, it saves the settings the headset reports to `headset-before-<id>.json`. If that file can't be written, nothing is sent. Use **Restore original settings…** in Settings to put them back.
+- **Backup first.** Before the first change, it saves the settings the headset reports to `headset-before-<id>.json`. If that file can't be written, or the headset doesn't answer every question about its settings in a form BaseDeck knows, nothing is sent. Use **Restore original settings…** in Settings to put them back.
 - **Documented values only.** Every command is checked against the list of known commands and value ranges right before it's sent. Volume and firmware commands are never sent.
 - **Every change is checked.** BaseDeck asks the headset for the setting afterward and shows whether it was confirmed.
 - **Automatic read-only.** If the headset rejects a command, stops answering, answers in an unknown format, or keeps the old value, BaseDeck turns experimental writes off again and tells you why.

@@ -247,6 +247,47 @@ internal static class TrayTests
         Check.True(w.TrayIconShown == null, "and gone with the window");
     });
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern nint SendMessageW(IntPtr window, uint message, nint w, nint l);
+
+    /// <summary>
+    /// Windows tells of another scale in one of these ways, with or without another resolution. Not with a Nova Pro Wireless: its volume
+    /// is asked for four times a second, which redraws the icon as well and hides whether the message did.
+    /// </summary>
+    [Test] static Task AnotherScaleRedrawsTheTrayIcon() => Ui.Run(async () =>
+    {
+        System.IO.File.WriteAllText(System.IO.Path.Combine(AppEnv.DataDir, "settings.json"), "{}");
+        int size = 16;
+        var bus = new Device.Models.SimulatedBus(Device.Models.SimulatedHeadset.Demo("nova5"));
+        var w = new MainWindow(new AppServices { OpenStation = () => null, Headsets = bus, Audio = new Audio.SimulatedAudio(), ShowTray = true, StartTime = TimeSpan.Zero, TraySize = () => size });
+        Ui.ShowOffScreen(w);
+        try
+        {
+            await Check.Eventually(() => w.TrayIconShown == (47, false, 16), "drawn at 100%");
+            await Ui.Idle(1000); // everything at the start is over
+            var window = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+            var place = System.Runtime.InteropServices.Marshal.AllocHGlobal(16); // where the window should go: where it is
+            try
+            {
+                int[] rect = [-6000, -6000, -6000 + (int)w.ActualWidth, -6000 + (int)w.ActualHeight];
+                System.Runtime.InteropServices.Marshal.Copy(rect, 0, place, 4);
+                foreach (var (message, name, wide, l) in new (uint, string, nint, nint)[] { (0x02E0, "WM_DPICHANGED", 96 << 16 | 96, place), (0x001A, "WM_SETTINGCHANGE", 0, 0), (0x007E, "WM_DISPLAYCHANGE", 32, 0) })
+                {
+                    size += 4;
+                    SendMessageW(window, message, wide, l);
+                    // Well before the battery is asked for again, which would hide that nothing happened.
+                    await Check.Eventually(() => w.TrayIconShown?.Size == size, $"{name}: {w.TrayIconShown} instead of {size}", 800);
+                }
+                // The taskbar can be later than the message.
+                SendMessageW(window, 0x001A, 0, 0);
+                await Ui.Idle(200);
+                size += 4;
+                await Check.Eventually(() => w.TrayIconShown?.Size == size, "looked at once more", 3000);
+            }
+            finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(place); }
+        }
+        finally { w.ForceClose(); }
+    });
+
     [Test] static Task TrayMenuReusesCachedBoldFontWithoutLeaking() => WindowTests.Run("{}", _ => { }, async r =>
     {
         await r.Connected();

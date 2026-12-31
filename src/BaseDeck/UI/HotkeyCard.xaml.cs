@@ -81,11 +81,18 @@ public partial class HotkeyCard : UserControl
             clear.Visibility = chosen != null ? Visibility.Visible : Visibility.Hidden; // keeps its place
             if (isTaken) taken.Add(chosen.ToString()!);
         }
-        if (_recording == null && taken.Count > 0) Say($"{string.Join(", ", taken)} {(taken.Count == 1 ? "isn't working because another app uses it" : "aren't working because other apps use them")}. Close that app or choose different keys.");
+        if (_recording != null) return;
+        if (taken.Count == 0) { if (_saysTaken) Say(""); return; } // the other app has given them back; what else is said there stays
+        Say($"{string.Join(", ", taken)} {(taken.Count == 1 ? "isn't working because another app uses it" : "aren't working because other apps use them")}. Close that app or choose different keys.");
+        _saysTaken = true;
     }
+
+    /// <summary>The text below is about keys another app has.</summary>
+    private bool _saysTaken;
 
     private void Say(string text)
     {
+        _saysTaken = false;
         Status.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         Status.Say(text);
     }
@@ -124,7 +131,7 @@ public partial class HotkeyCard : UserControl
         if (_recording is not { } a) return;
         if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin or Key.None) return; // the rest is still to come
         if (held == ModifierKeys.None && key == Key.Escape) { StopRecording(); return; }
-        if (held == ModifierKeys.None && key is Key.Back or Key.Delete && held == ModifierKeys.None) { Choose(a, null); return; }
+        if (held == ModifierKeys.None && key is Key.Back or Key.Delete) { Choose(a, null); return; }
         if (held.HasFlag(ModifierKeys.Windows)) { Say("Windows keeps the Windows key for itself. Use Ctrl, Alt, and Shift."); return; }
         var modifiers = (held.HasFlag(ModifierKeys.Control) ? HotkeyModifiers.Ctrl : 0) | (held.HasFlag(ModifierKeys.Alt) ? HotkeyModifiers.Alt : 0) | (held.HasFlag(ModifierKeys.Shift) ? HotkeyModifiers.Shift : 0);
         Choose(a, new Hotkey(modifiers, KeyInterop.VirtualKeyFromKey(key)));

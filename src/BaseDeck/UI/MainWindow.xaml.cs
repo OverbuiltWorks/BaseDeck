@@ -73,7 +73,7 @@ public partial class MainWindow : Window
         ApplySavedBounds(_settings.Window);
         // Another monitor, or another scale on this one.
         LocationChanged += (_, _) => { FollowScreen(); ScheduleBoundsSave(); };
-        DpiChanged += (_, _) => FollowScreen();
+        DpiChanged += (_, _) => { FollowScreen(); LookAtTraySize(); };
         SizeChanged += (_, e) => { NoticeScroll.MaxHeight = e.NewSize.Height / 3; ScheduleBoundsSave(); };
         StateChanged += (_, _) => ScheduleBoundsSave();
         NoticeScroll.ScrollChanged += (_, _) => NoticeScroll.Margin = new(0, 0, 0, NoticeScroll.ScrollableHeight > 0 ? 10 : 0); // the last message brings its own gap, unless it is scrolled away
@@ -354,6 +354,7 @@ public partial class MainWindow : Window
         SaveWindowBounds();
         _statusRevert.Stop();
         _trayClickTimer?.Stop();
+        _traySizeLater.Stop();
         _importCts?.Cancel();
         if (Application.Current != null) Application.Current.SessionEnding -= OnSessionEnding;
         UnwatchSystem();

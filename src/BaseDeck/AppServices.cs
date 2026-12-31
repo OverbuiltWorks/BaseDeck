@@ -44,6 +44,8 @@ internal sealed record AppServices
     public Func<string?> Paste { get; init; } = () => null;
     /// <summary>Global hotkeys. Simulated unless told otherwise, so no test takes keys from anybody.</summary>
     public Func<Input.IHotkeyHost> Hotkeys { get; init; } = () => new Input.SimulatedHotkeys();
+    /// <summary>Pixels of a tray icon on the taskbar's screen, now.</summary>
+    public Func<int> TraySize { get; init; } = UI.TrayIcon.TraySize;
     /// <summary>For the tests: answers instead of the internet when a share link is imported.</summary>
     public Func<System.Net.Http.HttpMessageHandler>? Web { get; init; }
     /// <summary>Plays the music of the blind comparison.</summary>
@@ -102,7 +104,7 @@ internal sealed record AppServices
             var bus = new SimulatedBus();
             if (headset == "wrongport") bus.Add(0x2246);
             else bus.Headsets.Add(SimulatedHeadset.Demo(headset));
-            return new() { OpenStation = () => null, Headsets = bus, Audio = new SimulatedAudio(), Copy = UI.ImportDialog.CopyText, Paste = UI.ImportDialog.PasteText, ScreenOf = UI.MonitorHelper.RoomFor, Hotkeys = () => new Input.WindowsHotkeys() };
+            return new() { OpenStation = () => null, Headsets = bus, Audio = new SimulatedAudio { InputModel = bus.Headsets.FirstOrDefault()?.Model.Id }, Copy = UI.ImportDialog.CopyText, Paste = UI.ImportDialog.PasteText, ScreenOf = UI.MonitorHelper.RoomFor, Hotkeys = () => new Input.WindowsHotkeys() };
         }
         var station = new SimulatedStation();
         return new() { OpenStation = station.Open, Audio = new SimulatedAudio(), Copy = UI.ImportDialog.CopyText, Paste = UI.ImportDialog.PasteText, OpenLink = UI.MainWindow.OpenWithWindows, Programs = SimulatedPrograms.Demo, ScreenOf = UI.MonitorHelper.RoomFor, Hotkeys = () => new Input.WindowsHotkeys() };

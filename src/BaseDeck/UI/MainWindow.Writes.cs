@@ -14,6 +14,10 @@ public partial class MainWindow
     private ReadOnlyHeadset? _writesTried; // allowed on this connection already, or refused
     private bool _restoringModel;
 
+    // For the tests.
+    internal ReadOnlyHeadset? ConnectedModel => _model;
+    internal HeadsetReading? ModelReading => _model?.Reading;
+
     private bool WritesChosen(HeadsetModel m) => _settings.ExperimentalWrites.Contains($"{m.Id:X4}");
 
     private void ChooseWrites(HeadsetModel m, bool on)
@@ -64,7 +68,9 @@ public partial class MainWindow
         if (_exiting || _model != h || h.Gone) return;
         if (!WritesChosen(h.Model)) { h.ForbidWrites(); return; } // switched off again meanwhile
         if (why != null) { BackToReadOnly(h.Model, why); return; }
-        SayWrites("On. " + (h.Backup is { Empty: false } b ? $"Its original settings were backed up on {b.Taken:MMMM d, yyyy}." : "This model can't report its settings, so there is no backup to restore."));
+        SayWrites("On. " + (!h.Model.Family.CanReportSettings ? "This model can't report its settings, so there is no backup to restore."
+            : h.Reading.Link == HeadsetLink.On ? $"Its original settings were backed up on {h.Backup!.Taken:MMMM d, yyyy}."
+            : "Its settings are backed up once the headset is on, before anything is changed."));
         ShowModel();
     }
 
@@ -116,7 +122,7 @@ public partial class MainWindow
 
     // ---- Changing something -----------------------------------------------------------------------
 
-    private void ChangeOnModel(WriteControl control, int value)
+    internal void ChangeOnModel(WriteControl control, int value)
     {
         _writesWanted[control.Opcode] = (control, value);
         WriteToModelSoon();
@@ -135,31 +141,37 @@ public partial class MainWindow
     {
         while (!_exiting && _model is { WritesOn: true } h && (_writesWanted.Count > 0 || _writesEq != null))
         {
-            string what;
-            WriteResult result;
+            string outcome;
             PageModel.SayWrite("Sending…");
-            if (_writesWanted.Count > 0)
+            try { outcome = await WriteNextAsync(h); }
+            catch (Exception e)
             {
-                var (opcode, (control, value)) = _writesWanted.First();
-                _writesWanted.Remove(opcode);
-                what = $"{control.Label}: {control.Text(value)}";
-                result = await h.ChangeAsync(control, value);
-            }
-            else
-            {
-                var preset = _writesEq!;
-                _writesEq = null;
-                what = $"EQ: {preset.Name}";
-                var gains = await Task.Run(() => preset.HardwareGains);
-                result = await h.WriteEqAsync(preset.Name, Eq.HardwareEq.AsBands(gains));
-                if (result == WriteResult.Confirmed && h.Reading is { CustomSlot: not null, EqName: not "Custom" }) what += " (saved as Custom; choose Custom on the base station to hear it)";
+                App.Log(e);
+                outcome = $"Nothing was sent because something went wrong: {e.Message}";
             }
             if (_exiting || _model != h) return;
-            PageModel.SayWrite(Outcome(what, result));
+            PageModel.SayWrite(outcome);
             ShowModel();
         }
         _writesWanted.Clear();
         _writesEq = null;
+    }
+
+    private async Task<string> WriteNextAsync(ReadOnlyHeadset h)
+    {
+        if (_writesWanted.Count > 0)
+        {
+            var (opcode, (control, value)) = _writesWanted.First();
+            _writesWanted.Remove(opcode);
+            return Outcome($"{control.Label}: {control.Text(value)}", await h.ChangeAsync(control, value));
+        }
+        var preset = _writesEq!;
+        _writesEq = null;
+        // A preset file can ask for more than any headset has, as on the Nova Pro Wireless.
+        var gains = await Task.Run(() => preset.HardwareGains.Select(Eq.HardwareEq.Quantize).ToArray());
+        var result = await h.WriteEqAsync(preset.Name, Eq.HardwareEq.AsBands(gains));
+        bool heard = result != WriteResult.Confirmed || h.Reading is not { CustomSlot: not null, EqName: not "Custom" };
+        return Outcome($"EQ: {preset.Name}{(heard ? "" : " (saved as Custom; choose Custom on the base station to hear it)")}", result);
     }
 
     private static string Outcome(string what, WriteResult result) => result switch
@@ -168,6 +180,7 @@ public partial class MainWindow
         WriteResult.Sent => $"{what}. Sent, but this headset can't confirm it. Please check it yourself.",
         WriteResult.HeadsetOff => "Nothing was sent because the headset is off. Turn it on first.",
         WriteResult.NoBackup => "Nothing was sent because the original settings couldn't be backed up. Check that your disk isn't full.",
+        WriteResult.NotUnderstood => "Nothing was sent because the headset doesn't tell this setting in a way BaseDeck understands, so it couldn't be backed up or checked.",
         WriteResult.Stopped => "The headset didn't respond as expected, so BaseDeck is back to read-only.",
         _ => "Nothing was sent because the headset was disconnected.",
     };
@@ -176,7 +189,9 @@ public partial class MainWindow
     {
         if (_model is not { WritesOn: true } h) return;
         PageModel.SayWrite("Saving…");
-        var result = await h.SaveAsync();
+        WriteResult result;
+        try { result = await h.SaveAsync(); }
+        catch (Exception e) { App.Log(e); if (!_exiting && _model == h) PageModel.SayWrite($"Couldn't save: {e.Message}"); return; }
         if (_exiting || _model != h) return;
         PageModel.SayWrite(result == WriteResult.Sent ? "Saved. The headset should keep these settings after it's turned off." : Outcome("", result));
         ShowModel();
@@ -201,6 +216,12 @@ public partial class MainWindow
             var result = await h.RestoreAsync();
             if (_exiting || _model != h || result == WriteResult.Stopped) return; // that has its own message
             SayWrites(result is WriteResult.Confirmed or WriteResult.Sent ? "Original settings restored." : Outcome("", result));
+        }
+        catch (Exception e)
+        {
+            // The file may have been edited, or hold something this headset can't take.
+            App.Log(e);
+            if (!_exiting && _model == h) SayWrites($"Couldn't restore all settings because the backup can't be used: {e.Message}");
         }
         finally { _restoringModel = false; if (!_exiting) ShowModel(); }
     }

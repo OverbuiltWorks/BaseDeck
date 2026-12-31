@@ -20,6 +20,8 @@ internal sealed record EqFormat(bool HalfDbUpFromMinus10, int FirstType, int Las
 
     public byte[] Encode(ParametricBand b)
     {
+        // One that is switched off has no frequency, and the rest of it is only there to be put back: what can't be stored doesn't matter.
+        if (!b.Enabled) b = b with { Frequency = 1000, Gain = Math.Abs(b.Gain) <= MaxGain ? b.Gain : 0, Q = b.Q is >= 0.2 and <= 10 ? b.Q : 1, Type = Array.IndexOf(Types, b.Type) is >= 0 and var t && t <= LastType ? b.Type : FilterType.Peaking };
         int type = b.Type switch { FilterType.Peaking => 1, FilterType.LowPass => 2, FilterType.HighPass => 3, FilterType.LowShelf => 4, FilterType.HighShelf => 5, FilterType.Notch => 6, _ => 0 };
         if (type == 0 || type > LastType || !(b.Frequency is >= 20 and <= 20000) || !(Math.Abs(b.Gain) <= MaxGain) || !(b.Q is >= 0.2 and <= 10))
             throw new ArgumentOutOfRangeException(nameof(b), b.ToString());

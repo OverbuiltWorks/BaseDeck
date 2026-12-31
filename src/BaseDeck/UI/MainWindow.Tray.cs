@@ -16,7 +16,8 @@ public partial class MainWindow
     private void CreateTray()
     {
         var tray = _tray = new Forms.NotifyIcon { Text = "BaseDeck" };
-        _trayIcon = new TrayBatteryIcon(i => tray.Icon = i);
+        _trayIcon = new TrayBatteryIcon(i => tray.Icon = i, _services.TraySize);
+        _traySizeLater.Tick += (_, _) => { _traySizeLater.Stop(); ShowTrayBattery(); };
         ShowTrayBattery();
         _tray.Visible = true;
         var menu = new Forms.ContextMenuStrip();
@@ -195,6 +196,20 @@ public partial class MainWindow
     internal (int? Percent, bool Charging, int Size)? TrayIconShown => _trayIcon?.Shown;
 
     private void ShowTrayBattery() { var (percent, charging) = TrayBattery; _trayIcon?.Show(percent, charging); }
+
+    private readonly DispatcherTimer _traySizeLater = new() { Interval = TimeSpan.FromSeconds(1) };
+
+    /// <summary>
+    /// The taskbar's screen may have another scale. Now, and once more a second after the last of these messages: they come in bursts,
+    /// and the taskbar itself can be later than they are.
+    /// </summary>
+    private void LookAtTraySize()
+    {
+        if (_exiting || _trayIcon == null) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, ShowTrayBattery);
+        _traySizeLater.Stop();
+        _traySizeLater.Start();
+    }
 
     private void OnTrayBatteryToggle(object sender, RoutedEventArgs e)
     {

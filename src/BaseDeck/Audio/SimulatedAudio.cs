@@ -27,16 +27,21 @@ internal sealed class SimulatedAudio : IAudioSystem
             Changed?.Invoke(new EndpointChange(muted, _level, own));
             return true;
         }
-        public void Dispose() { }
+        /// <summary>How often somebody has let go of it.</summary>
+        public int Disposals { get; private set; }
+        public void Dispose() => Disposals++;
     }
 
     public Endpoint? Output { get; set; } = new("sim-out", "Headphones (Arctis Nova Pro Wireless)");
     public Endpoint? Input { get; set; } = new("sim-in", "Microphone (Arctis Nova Pro Wireless)") { Holds = true };
     public string? DefaultId { get; set; } = "sim-out";
 
+    /// <summary>The headset the microphone belongs to: null for the Nova Pro Wireless. As in Windows, nobody finds it who asks for another.</summary>
+    public ushort? InputModel { get; set; }
+
     public ushort? Asked;
     public IAudioEndpoint? FindHeadsetOutput(ushort? model = null) { Asked = model; return Output; }
-    public IAudioEndpoint? FindHeadsetInput() => Input;
+    public IAudioEndpoint? FindHeadsetInput(ushort? model = null) => model == InputModel ? Input : null;
     public bool IsDefaultOutput(string id) => id == DefaultId;
     public event Action? DevicesChanged;
     public event Action<string?>? DefaultOutputChanged;

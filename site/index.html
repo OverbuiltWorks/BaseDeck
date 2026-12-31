@@ -143,7 +143,8 @@ footer p + p { margin-top: 10px; }
     <dt>Microphone</dt><dd>Fine-grained mic volume and sidetone, plus local noise removal, voice EQ, and loudness leveling for Discord and other apps. Routing to other apps uses VB-CABLE, a free third-party virtual audio cable (installed once as administrator, followed by a restart).</dd>
     <dt>Base station</dt><dd>Blank the OLED screen when you're away so it doesn't stay lit all night and burn in.</dd>
     <dt>Working Windows volume</dt><dd>Make keyboard volume keys and Windows sliders control the headset's real hardware volume.</dd>
-    <dt>Battery</dt><dd>Shows headset and spare battery levels in the main window and system tray, with low-battery alerts.</dd>
+    <dt>Battery</dt><dd>The tray icon shows the headset's battery percentage as a number, amber or red when it's low and green while charging. The main window adds the spare battery, and you get low-battery alerts.</dd>
+    <dt>Global hotkeys</dt><dd>Switch EQ presets, mute the mic, toggle ANC/Transparency, or shift the game/chat mix while a game is in front. You choose the keys, and none are set by default.</dd>
     <dt>Original settings backup</dt><dd>BaseDeck backs up your headset's original settings before making any changes, and restores them in one click.</dd>
   </dl>
   <div class="pair">
@@ -196,7 +197,7 @@ footer p + p { margin-top: 10px; }
   <h2 style="margin-bottom:22px">Questions</h2>
   <details><summary>Can I keep SteelSeries GG installed?</summary><p>Yes, just run one at a time. Both apps control the same headset, so whichever changes a setting last wins. BaseDeck warns you if GG is running and asks before changing what GG did to the headset dial. Your original headset settings are backed up before any change.</p></details>
   <details><summary>How do I switch from SteelSeries GG?</summary><p>Quit GG and disable it in Windows Settings &gt; Apps &gt; Startup (or uninstall it). Select the headset directly as your output and input in Windows sound settings. In Discord and other voice apps, select the headset instead of a SteelSeries Sonar device, since Sonar microphones output silence without GG.</p></details>
-  <details><summary>Does it have to run all the time?</summary><p>Hardware EQ and headset settings stay stored on the base station even when plugged into a console. Volume keys, game/chat mix, game profiles, mic processing, and low-battery alerts require BaseDeck running in the system tray.</p></details>
+  <details><summary>Does it have to run all the time?</summary><p>Hardware EQ and headset settings stay stored on the base station even when plugged into a console. Volume keys, game/chat mix, game profiles, mic processing, global hotkeys, the battery percentage on the tray icon, OLED blanking, and low-battery alerts require BaseDeck running in the system tray.</p></details>
   <details><summary>What does it send over the internet?</summary><p>Nothing on its own. It only connects to the internet when you paste a Sonar share link to download that specific preset from SteelSeries' CDN.</p></details>
   <details><summary>Will it change my headset when I first open it?</summary><p>No. It only reads your current state until you change a setting or pick a preset.</p></details>
 </section>

@@ -22,7 +22,8 @@ internal interface IAudioSystem : IDisposable
 {
     /// <summary>The Nova Pro Wireless, or with a product id that other headset.</summary>
     IAudioEndpoint? FindHeadsetOutput(ushort? model = null);
-    IAudioEndpoint? FindHeadsetInput();
+    /// <summary>The same for its microphone.</summary>
+    IAudioEndpoint? FindHeadsetInput(ushort? model = null);
     bool IsDefaultOutput(string id);
     /// <summary>An audio device came, went or changed state (system thread).</summary>
     event Action? DevicesChanged;

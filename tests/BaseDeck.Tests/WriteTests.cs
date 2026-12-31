@@ -26,7 +26,7 @@ internal static class WriteTests
     }
 
     /// <summary>What went wrong here was meant to. Several of these run at once, and one of them may be writing to it just now.</summary>
-    private static void ForgetLog() { try { File.Delete(ErrorLog.FilePath); } catch (IOException) { } }
+    private static void ForgetLog() { try { File.Delete(ErrorLog.FilePath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
 
     private static string Sent(SimulatedHeadset h) => string.Join(" ", h.Commands.Select(c => Convert.ToHexString(c).TrimEnd('0')));
     private static WriteControl Control(ReadOnlyHeadset r, string label) => r.Model.Controls.Single(c => c.Label == label);
@@ -126,6 +126,30 @@ internal static class WriteTests
         });
     }
 
+    /// <summary>Switches writing off at the moment the messages are looked through, just after it was seen to be on.</summary>
+    private sealed class SwitchingOff(ReadOnlyHeadset r, params EqMessage[] messages) : IReadOnlyList<EqMessage>
+    {
+        public int Count => messages.Length;
+        public EqMessage this[int i] => messages[i];
+        public IEnumerator<EqMessage> GetEnumerator() { r.ForbidWrites(); return messages.AsEnumerable().GetEnumerator(); }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Test] static async Task SwitchingItOffJustBeforeAChangeIsQuietToo()
+    {
+        var h = SimulatedHeadset.Demo("nova5");
+        await With(h, async r =>
+        {
+            // From another thread this takes luck; here the list does it, in the only method that writes.
+            var write = typeof(ReadOnlyHeadset).GetMethod("WriteAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            var arguments = write.GetParameters().Select(p => (object?)(p.ParameterType == typeof(string) ? "39" : p.ParameterType == typeof(bool) ? true
+                : p.ParameterType == typeof(IReadOnlyList<EqMessage>) ? new SwitchingOff(r, new EqMessage(Control(r, "Sidetone").Encode(2)))
+                : p.ParameterType == typeof(Func<HeadsetReading, bool>) ? (Func<HeadsetReading, bool>)(_ => true) : (Func<HeadsetReading, string?>)(_ => null))).ToArray();
+            Check.Equal(WriteResult.NotSent, await (Task<WriteResult>)write.Invoke(r, arguments)!);
+            Check.True(h.Commands.IsEmpty, "nothing sent, and no error");
+        });
+    }
+
     [Test] static async Task OneThatAnswersOddlyOrNotAtAllIsNotWrittenTo()
     {
         var odd = new SimulatedHeadset(HeadsetModels.Find(0x2206)!, "B0 03 05 03 64 64");
@@ -139,6 +163,111 @@ internal static class WriteTests
         var boot = new SimulatedHeadset(new HeadsetModel(0x2203, "Bootloader", known.Family), "B0 03 03 03 64 64");
         using var forced = new ReadOnlyHeadset(boot.Model, boot.Open(boot.Info(boot.Paths[0])!), null);
         Check.True(await forced.AllowWritesAsync() != null && !forced.WritesOn && boot.Written.IsEmpty, "one that is being updated, whatever is asked for");
+    }
+
+    /// <summary>Each question after the first, on headsets that have several: left out (no answer), or answered with nonsense.</summary>
+    private static readonly (string Demo, string Question, string? Nonsense)[] Spoilt =
+    [
+        ("nova5", "20", "20 01"), ("nova5", "A0", "A0 07 04"), ("nova5", "20", null), ("nova5", "A0", null),
+        ("nova7gen2", "20", "20 09 09 09"), ("nova7gen2", "A0", null), ("nova7gen2", "3200", "32 00 EE EE EE"), ("nova7gen2", "A600", "A6 00 07 46"),
+        ("nova3wireless", "20", null), ("nova3wireless", "52", "52 00 33"), ("elite", "20", "20 01"), ("elite", "80", "80 77 01"), ("omni", "20", null), ("prowired", "80", null),
+    ];
+
+    private static void Spoil(SimulatedHeadset h, string question, string? nonsense)
+    {
+        if (nonsense == null) h.Replies.TryRemove(question, out _);
+        else
+        {
+            // As long as a real one: a report has a fixed length, and one that doesn't fit in would never arrive.
+            var reply = new byte[h.Model.Family.Queries.First(q => Convert.ToHexString(q.Payload) == question).Feature ? 200 : h.Model.Family.Length - 1];
+            Convert.FromHexString(nonsense.Replace(" ", "")).CopyTo(reply, 0);
+            h.Replies[question] = reply;
+        }
+    }
+
+    [Test] static async Task EveryQuestionMustBeAnsweredBeforeAnythingIsWritten()
+    {
+        await Task.WhenAll(Spoilt.Select(async x =>
+        {
+            var h = SimulatedHeadset.Demo(x.Demo);
+            // Another id for each, since several share a model and with it the backup's file.
+            h = Renamed(h, (ushort)(0xE000 + Array.IndexOf(Spoilt, x)));
+            Spoil(h, x.Question, x.Nonsense);
+            await With(h, async r =>
+            {
+                string what = $"{x.Demo}, {x.Question} {x.Nonsense ?? "unanswered"}";
+                var why = await r.AllowWritesAsync();
+                Check.True(why != null && !r.WritesOn, what + ": not allowed");
+                Check.True(why!.Contains(x.Nonsense == null ? "answer" : "made no sense"), what + ": " + why);
+                Check.Equal(WriteResult.NotSent, await r.ChangeAsync(h.Model.Controls[0], h.Model.Controls[0].Values[0]), what);
+                Check.True(h.Commands.IsEmpty && !File.Exists(BackupFile(h)), what + ": nothing sent, and half of the settings aren't kept as all of them");
+            }, allow: false);
+        }));
+    }
+
+    /// <summary>The same headset under another product id.</summary>
+    private static SimulatedHeadset Renamed(SimulatedHeadset h, ushort id)
+    {
+        var other = new SimulatedHeadset(h.Model with { Id = id });
+        foreach (var (q, reply) in h.Replies) other.Replies[q] = reply;
+        return other;
+    }
+
+    /// <summary>Allowed while the headset was off, when most of it can't be asked.</summary>
+    [Test] static async Task WhatCouldNotBeAskedIsAskedBeforeTheFirstChange()
+    {
+        const string Off = "B0 02 35 00 64 64 00 00 01 00", On = "B0 03 64 03 63 64 00 00 01 00";
+        async Task Try(ushort id, Action<SimulatedHeadset> spoil, WriteResult expected)
+        {
+            var h = Renamed(SimulatedHeadset.Demo("nova7gen2"), id);
+            h.Answer(Off);
+            await With(h, async r =>
+            {
+                string? stopped = null;
+                r.WritesStopped += why => stopped = why;
+                Check.True(r.WritesOn && r.Backup!.Empty, "allowed, with nothing to back up yet");
+                spoil(h);
+                h.Answer(On);
+                h.PushReply(Convert.FromHexString(On.Replace(" ", ""))); // GG asked, so its answer tells first that the headset is on
+                await Check.Eventually(() => r.Reading.Link == HeadsetLink.On, "on");
+                Check.Equal(expected, await r.ChangeAsync(Control(r, "Sidetone"), 3), $"{id:X4}");
+                Check.Equal(expected == WriteResult.Confirmed, stopped == null && r.WritesOn, "still allowed");
+                if (expected == WriteResult.Confirmed) Check.True(r.Backup!.Values["39"] == 1 && r.Backup.Eq != null, "the old values were read and kept first");
+                else Check.True(h.Commands.IsEmpty, "nothing was sent");
+            });
+        }
+        await Task.WhenAll(
+            Try(0xE101, _ => { }, WriteResult.Confirmed),
+            Try(0xE102, h => Spoil(h, "20", null), WriteResult.Stopped),
+            Try(0xE103, h => Spoil(h, "20", "20 09 09 09"), WriteResult.Stopped),
+            Try(0xE104, h => Spoil(h, "3200", null), WriteResult.Stopped));
+    }
+
+    [Test] static async Task AQuestionThatFailsLaterEndsItBeforeTheNextChange()
+    {
+        var h = SimulatedHeadset.Demo("nova5");
+        await With(h, async r =>
+        {
+            string? stopped = null;
+            r.WritesStopped += why => stopped = why;
+            Spoil(h, "A0", null);
+            await r.ReadAsync(all: true);
+            Check.Equal(WriteResult.Stopped, await r.ChangeAsync(Control(r, "Sidetone"), 5));
+            Check.True(stopped?.Contains("power settings") == true && !r.WritesOn && h.Commands.IsEmpty, "says which: " + stopped);
+        });
+    }
+
+    /// <summary>The rest of the answer makes sense, but this one value doesn't: there is nothing to put back, and nothing to check against.</summary>
+    [Test] static async Task ASettingWhoseValueIsNotUnderstoodIsLeftAlone()
+    {
+        var h = SimulatedHeadset.Demo("nova7gen2");
+        h.Answer("B0 03 64 03 63 64 00 00 77 00");
+        await With(h, async r =>
+        {
+            Check.Equal(WriteResult.NotUnderstood, await r.ChangeAsync(Control(r, "In a Bluetooth call"), 2));
+            Check.True(h.Commands.IsEmpty && r.WritesOn, "nothing sent; the others can still be changed");
+            Check.Equal(WriteResult.Confirmed, await r.ChangeAsync(Control(r, "Sidetone"), 2));
+        });
     }
 
     // ---- Changing -------------------------------------------------------------------------------
@@ -218,6 +347,36 @@ internal static class WriteTests
             Check.Equal(WriteResult.Confirmed, await r.RestoreAsync(), "once more");
             Check.True(h.Commands.IsEmpty, "sends nothing that is so already");
         });
+    }
+
+    /// <summary>A headset can have bands that are switched off. They are stored with a frequency no band can have.</summary>
+    private static byte[] WithUnusedBands(string question, int at, SimulatedHeadset h)
+    {
+        var reply = (byte[])h.Replies[question].Clone();
+        foreach (int band in new[] { 0, 9 }) (reply[at + band * 6], reply[at + band * 6 + 1]) = (0x21, 0x4E); // 20001
+        return reply;
+    }
+
+    [Test] static async Task ACurveWithUnusedBandsIsPutBack()
+    {
+        foreach (var (demo, question, at) in new[] { ("nova7gen2", "3200", 2), ("nova5", "20", 1), ("nova3wireless", "20", 1), ("elite", "20", 1) })
+        {
+            var h = SimulatedHeadset.Demo(demo);
+            h.Replies[question] = WithUnusedBands(question, at, h);
+            var before = h.Replies[question].AsSpan(at, 60).ToArray();
+            await With(h, async r =>
+            {
+                Check.True(r.Reading.OwnEq is { } eq && !eq[0].Enabled && eq[1].Enabled && !eq[9].Enabled, demo + ": read as unused");
+                Check.Equal(WriteResult.Confirmed, await r.WriteEqAsync("Mine", HardwareEq.AsBands(Curve)), demo);
+                Check.True(r.Reading.OwnEq!.All(b => b.Enabled), demo + ": all in use now");
+                Check.Equal(WriteResult.Confirmed, await r.RestoreAsync(), demo + ": put back");
+                Check.True(h.Replies[question].AsSpan(at, 60).SequenceEqual(before), $"{demo}: every byte as it was");
+            });
+        }
+        var format = new EqFormat(true, 1, 5);
+        var odd = new ParametricBand(FilterType.Notch, 0, 99, 0, Enabled: false);
+        Check.True(format.Decode(format.Encode(Enumerable.Repeat(odd, 10).ToArray()))!.All(b => !b.Enabled), "what an unused band would do doesn't matter");
+        Check.Throws<ArgumentOutOfRangeException>(() => format.Encode(odd with { Enabled = true }), "for one in use it does");
     }
 
     [Test] static async Task ALaterStartKeepsTheFirstBackup()
@@ -438,6 +597,96 @@ internal static class WriteTests
             w.WritesCheck.IsChecked = false;
             await Check.Eventually(() => w.ConnText.Text == "Connected" && w.PageModel.WriteCard.Visibility == Visibility.Collapsed, "closed again");
             Check.Equal(touched, r.Bus.Touched.Count, "without opening it");
+        });
+    }
+
+    [Test] static Task UnusedBandsArePutBackFromTheWindow()
+    {
+        var h = SimulatedHeadset.Demo("nova7gen2");
+        h.Replies["3200"] = WithUnusedBands("3200", 2, h);
+        return Window("""{"ExperimentalWrites":["22A1"]}""", h, async r =>
+        {
+            var w = r.Window;
+            await Check.Eventually(() => w.PageModel.WriteCard.Visibility == Visibility.Visible, "on", 8000);
+            w.PageModel.EqBox!.SelectedIndex = 1;
+            await Check.Eventually(() => w.PageModel.WriteStatus.Text.Contains("Confirmed"), w.PageModel.WriteStatus.Text);
+            await w.RestoreModelAsync();
+            Check.Equal("Original settings restored.", w.WritesStatus.Text);
+            Check.True(!w.ModelReading!.Eq![0].Enabled, "unused again");
+        });
+    }
+
+    /// <summary>A backup that was edited by hand, or is damaged where nobody notices.</summary>
+    [Test] static Task ABackupThatCannotBeSentIsExplained()
+    {
+        var h = SimulatedHeadset.Demo("nova7gen2");
+        var bad = new ModelBackup { Taken = new DateTime(2026, 12, 1), Eq = [.. HardwareEq.AsBands(new double[10]).Select(b => b with { Frequency = 5 })], Written = [ModelBackup.EqKey] };
+        return WindowTests.Run("""{"ExperimentalWrites":["22A1"]}""", r =>
+        {
+            r.Station = null;
+            r.Bus = new SimulatedBus(h);
+            r.BeforeStart = () => File.WriteAllText(BackupFile(h), System.Text.Json.JsonSerializer.Serialize(bad));
+        }, async r =>
+        {
+            var w = r.Window;
+            await Check.Eventually(() => w.PageModel.WriteCard.Visibility == Visibility.Visible, "on", 8000);
+            await w.RestoreModelAsync();
+            Check.True(w.WritesStatus.Text.StartsWith("Couldn't restore"), w.WritesStatus.Text);
+            Check.True(w.WritesRestoreBtn.IsEnabled && h.Commands.All(c => c[0] is not (0x33 or 0xA7)), "can be tried again, and no curve was sent");
+            r.Window.ForceClose();
+            ForgetLog();
+        });
+    }
+
+    [Test] static Task APresetBeyondTheRangeIsBroughtIntoIt()
+    {
+        var h = SimulatedHeadset.Demo("nova5");
+        string preset = Path.Combine(Presets.PresetLibrary.MineDir, "TooMuch.json");
+        return WindowTests.Run("""{"ExperimentalWrites":["2232"]}""", r =>
+        {
+            r.Station = null;
+            r.Bus = new SimulatedBus(h);
+            r.BeforeStart = () => { Directory.CreateDirectory(Presets.PresetLibrary.MineDir); File.WriteAllText(preset, """{"name":"TooMuch","gains":[25,-40,3.3,0,0,0,0,0,0,12]}"""); };
+        }, async r =>
+        {
+            try
+            {
+                var w = r.Window;
+                await Check.Eventually(() => w.PageModel.WriteCard.Visibility == Visibility.Visible, "on", 8000);
+                w.PageModel.EqBox!.SelectedItem = "TooMuch";
+                await Check.Eventually(() => w.PageModel.WriteStatus.Text == "EQ: TooMuch. Confirmed by the headset.", "sent");
+                Check.True(w.ModelReading!.Eq!.Select(b => b.Gain).SequenceEqual([10, -10, 3.5, 0, 0, 0, 0, 0, 0, 10]), "as far as the headset goes");
+            }
+            finally { File.Delete(preset); }
+        });
+    }
+
+    [Test] static Task AnErrorNobodyExpectedIsNotLeftAsSending()
+    {
+        var h = SimulatedHeadset.Demo("nova5");
+        return Window("""{"ExperimentalWrites":["2232"]}""", h, async r =>
+        {
+            var w = r.Window;
+            await Check.Eventually(() => w.PageModel.WriteCard.Visibility == Visibility.Visible, "on", 8000);
+            var sidetone = Control(w.ConnectedModel!, "Sidetone");
+            w.ChangeOnModel(sidetone with { Arguments = _ => throw new FormatException("made up") }, 5);
+            await Check.Eventually(() => w.PageModel.WriteStatus.Text.StartsWith("Nothing was sent") && w.PageModel.WriteStatus.Text.Contains("made up"), "said");
+            w.PageModel.WriteBox(0x39)!.SelectedIndex = 7;
+            await Check.Eventually(() => w.PageModel.WriteStatus.Text == "Sidetone: 7 of 10. Confirmed by the headset.", "and the next one works");
+        });
+    }
+
+    [Test] static Task AHeadsetThatIsOffIsNotSaidToKeepItsSettingsSecret()
+    {
+        var h = SimulatedHeadset.Demo("nova7gen2");
+        h.Answer("B0 02 35 00 64 64 00 00 01 00");
+        return WindowTests.Run("{}", r => { r.Station = null; r.Bus = new SimulatedBus(h); }, async r =>
+        {
+            var w = r.Window;
+            await Check.Eventually(() => w.ConnText.Text == "Headset is off" && w.WritesCheck.IsEnabled, "off");
+            w.WritesCheck.IsChecked = true;
+            await Check.Eventually(() => w.WritesStatus.Text.StartsWith("On."), "allowed");
+            Check.True(!w.WritesStatus.Text.Contains("can't report") && w.WritesStatus.Text.Contains("backed up once the headset is on"), w.WritesStatus.Text);
         });
     }
 

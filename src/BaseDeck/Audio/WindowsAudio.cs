@@ -24,7 +24,7 @@ internal sealed class WindowsAudio : IAudioSystem
     }
 
     public IAudioEndpoint? FindHeadsetOutput(ushort? model = null) => Find(EDataFlow.Render, model);
-    public IAudioEndpoint? FindHeadsetInput() => Find(EDataFlow.Capture, null);
+    public IAudioEndpoint? FindHeadsetInput(ushort? model = null) => Find(EDataFlow.Capture, model);
 
     public bool IsDefaultOutput(string id) => id == DefaultOutputId();
 

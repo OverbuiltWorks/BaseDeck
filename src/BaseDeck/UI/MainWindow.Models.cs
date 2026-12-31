@@ -160,6 +160,8 @@ public partial class MainWindow
         if (_model is not { } h) return;
         _model = null;
         _writesTried = null;
+        _writesWanted.Clear(); // chosen for this connection: nothing of it may go out when the headset comes back
+        _writesEq = null;
         _modelAsked = false;
         h.Dispose();
         if (!_exiting) _volumePoll.Start();
@@ -205,6 +207,7 @@ public partial class MainWindow
     {
         if (model == _shownModel) return;
         _shownModel = model;
+        _micLevel.Model = model?.Id;
         if (model == null && _settings.LastModel != null) { _settings.LastModel = null; _settings.Save(); }
         bool open = TabHeadset.IsChecked == true && _welcome == null; // the welcome shows the right page when it ends
         PageModel.Visibility = open && model != null ? Visibility.Visible : Visibility.Collapsed;

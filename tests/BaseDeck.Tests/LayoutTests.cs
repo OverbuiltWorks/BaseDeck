@@ -149,7 +149,8 @@ internal static class LayoutTests
             w.ShowPage(tab);
             await Ui.Idle(150);
             var widest = AccessTests.All<Border>(w).Where(b => b.IsVisible && b.Style == w.FindResource("Card")).Max(b => b.ActualWidth);
-            Check.True(widest <= 1130, $"{tab.Content} has a card {widest:0} wide in a window {w.ActualWidth:0} wide");
+            // WPF rounds to whole pixels of the screen: at 175 % the limit of 1130 becomes 1130.29.
+            Check.True(widest < 1130 + 1 / System.Windows.Media.VisualTreeHelper.GetDpi(w).DpiScaleX, $"{tab.Content} has a card {widest:0} wide in a window {w.ActualWidth:0} wide");
         }
     });
 
@@ -318,14 +319,18 @@ internal static class LayoutTests
         await Check.Eventually(() => welcome.ScreenPart.IsVisible, "offered with a base station that has a screen");
         Check.True(welcome.ScreenCheck.IsChecked == false && AppSettings.Load().ScreenOffMinutes == 0, "but not chosen for anybody");
         Check.True(welcome.ScreenHint.Text.Contains("burn in") && welcome.ScreenHint.Text.Contains("10 minutes"), welcome.ScreenHint.Text);
+        r.PcIdle = TimeSpan.FromMinutes(11); // nobody has been there for longer than that
+        await Task.Delay(300);
+        Check.True(!r.Station!.Dark, "lit as long as nobody chose this");
         welcome.ScreenCheck.IsChecked = true;
         Click(welcome.ScreenCheck);
         Check.True(AppSettings.Load().ScreenOffMinutes == 10 && w.BaseStation.Away.SelectedIndex == 2, "one click, also shown in Settings");
-        r.PcIdle = TimeSpan.FromMinutes(11);
-        w.SetLocked(false); // look now instead of in ten minutes
+        await Check.Eventually(() => r.Station.Dark, "and the screen really goes dark");
         welcome.ScreenCheck.IsChecked = false;
         Click(welcome.ScreenCheck);
         Check.True(AppSettings.Load().ScreenOffMinutes == 0 && w.BaseStation.Away.SelectedIndex == 0, "and undone with another");
+        await Check.Eventually(() => r.Station.Picture == null, "the base station shows its own screen again");
+        r.PcIdle = TimeSpan.Zero;
         welcome.ScreenCheck.IsChecked = true;
         Click(welcome.ScreenCheck);
         w.EndWelcome();
@@ -344,6 +349,30 @@ internal static class LayoutTests
         s.Unplug();
         await Check.Eventually(() => welcome.ScreenPart.Visibility == Visibility.Collapsed, "and gone with it");
     });
+
+    [Test] static async Task TheWelcomeOffersNoScreenThatCannotBeTurnedOff()
+    {
+        static void Hidden(WindowTests.Rig r, string why) => Check.True(r.Window.Welcome!.ScreenPart.Visibility == Visibility.Collapsed && AppSettings.Load().ScreenOffMinutes == 0, why);
+        await WindowTests.Run(null, r => r.Station!.Corrupt = (op, x) => { if (op == 0xB0) x[6] = 0x77; return x; }, async r =>
+        {
+            await Check.Eventually(() => r.Window.Welcome!.StateTitle.Text == "Connected (read-only)", "read-only", 9000);
+            await Ui.Idle(200);
+            Hidden(r, "a base station that is only read");
+            System.IO.File.Delete(ErrorLog.FilePath); // the odd answer was written down, as it should be
+        });
+        await WindowTests.Run(null, r => r.Station = new Device.SimulatedStation(featureLength: 0), async r =>
+        {
+            await r.Connected();
+            await Check.Eventually(() => r.Window.Welcome!.Sounds.IsEnabled, "ready");
+            Hidden(r, "one without a screen that takes pictures");
+        });
+        foreach (var demo in new[] { "elite", "nova5" })
+            await WindowTests.Run(null, r => { r.Station = null; r.Bus = new Device.Models.SimulatedBus(Device.Models.SimulatedHeadset.Demo(demo)); }, async r =>
+            {
+                await Check.Eventually(() => r.Window.Welcome!.StateTitle.Text.EndsWith(": connected"), "connected", 8000);
+                Hidden(r, demo + ": BaseDeck knows no way to turn its screen off, if it has one");
+            });
+    }
 
     [Test] static void TheTrayMessageFits() => Check.True(MainWindow.TrayHint.Length <= 255, "Windows cuts off longer ones");
 
